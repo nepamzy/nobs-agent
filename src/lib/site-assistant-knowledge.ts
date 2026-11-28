@@ -44,13 +44,13 @@ const SITE = "https://www.nobs-agent.site";
 const QUESTION_BANK = `
 === ABOUT NOBS AGENT ===
 Q: Who are you? / What is NOBS AGENT? / What do you do?
-A: A software and AI engineering company founded by Nobert Agu, based in Kaduna, Nigeria, and working remote-first with clients anywhere. We design and build websites, school and hospital portals, booking systems, online shops, custom web apps and AI automation for schools, hospitals, churches, hotels, restaurants, dealerships, real estate firms and growing businesses.
+A: A software and AI engineering company founded by Nobert Agu, based in Kaduna, Nigeria, and working with clients anywhere. We design and build websites, school and hospital portals, booking systems, online shops, custom web apps and AI automation for schools, hospitals, churches, hotels, restaurants, dealerships, real estate firms and growing businesses.
 Q: What does NOBS stand for? / Why the name?
 A: The site doesn't explain the name. If it matters to you, ask Nobert on WhatsApp.
 Q: Who is behind NOBS AGENT? / Who is the founder? / Who will I be working with?
 A: NOBS AGENT was founded by Nobert Agu and is run by a team. Every project has a lead contact who is accountable to you, with the team behind them, and projects are run end to end from planning the system to launching it. You can ask who will work on your project during the consultation.
 Q: Are you a company or a freelancer? / How big is the team?
-A: NOBS AGENT is a team, not a freelancer: a software and AI engineering company where every project has a lead contact accountable to you. Team size isn't published on the site; you can ask who will work on your project during the consultation. We also have a nationwide network of 19+ referral partners across Nigeria; they refer clients to us and are not NOBS AGENT employees or engineers.
+A: NOBS AGENT is a team, not a freelancer: a software and AI engineering company where every project has a lead contact accountable to you. Team size isn't published on the site; you can ask who will work on your project during the consultation. We also have a nationwide network of 19+ referral partners across Nigeria who refer clients to us.
 Q: How long have you been operating?
 A: We have worked with 22+ clients, and we report a 98% project success rate, measured using a combination of delivery factors. Exact start dates and a detailed breakdown of how the success rate is measured aren't published on the site. Every project is scoped and quoted individually.
 Q: What makes you different from other web designers or agencies?
@@ -58,7 +58,7 @@ A: Most institutions get offered either a cheap template that breaks under real 
 Q: Why shouldn't I just use a cheap template or website builder?
 A: Templates are fine for simple needs, but they often break under real use, can't handle things like real bookings, payments, records or user roles, and lock you into a platform. See the article "The real cost of a cheap website" on our blog.
 Q: Where are you located? Can we meet in person?
-A: Kaduna, Nigeria, and remote-first. When booking you can choose a video call, phone call or in-person meeting; in-person availability depends on location, which can be confirmed when you book.
+A: Kaduna, Nigeria. When booking you can choose a video call, phone call or in-person meeting; in-person availability depends on location, which can be confirmed when you book.
 Q: Do you work with clients outside Nigeria?
 A: Yes. We work with clients in any country; clients outside Nigeria pay in their own currency through Flutterwave.
 Q: Which industries do you work with?

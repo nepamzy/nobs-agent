@@ -22,7 +22,7 @@ export default async function PortfolioPage() {
       <PageHeader
         eyebrow="Portfolio"
         title="Work built for real institutions"
-        description="Every project below is live, in production, running real payments or real operations, not a mockup. Some recent projects are under NDA and cannot be shared."
+        description="These are projects NOBS AGENT built or worked on, including collaborations. Some are under NDA and cannot be shared."
       />
 
       {projects.length === 0 ? (

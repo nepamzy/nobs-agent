@@ -96,7 +96,7 @@ export async function generateReferralAgreementPdf(params: ReferralAgreementPara
 
   cursor.page.drawText("NOBS AGENT", { x: LEFT, y: cursor.y, size: 20, font: bold, color: ink });
   cursor.y -= 16;
-  cursor.page.drawText("Kaduna, Nigeria, remote-first, nobsagent0@gmail.com", {
+  cursor.page.drawText("Kaduna, Nigeria, nobsagent0@gmail.com", {
     x: LEFT,
     y: cursor.y,
     size: 9,

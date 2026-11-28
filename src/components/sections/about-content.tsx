@@ -58,7 +58,7 @@ export function AboutContent({ founder, clientCount }: { founder: Founder; clien
         <p>{t("about_team_p1")}</p>
         <p>{t("about_team_p2")}</p>
         <div className="grid grid-cols-1 gap-6 pt-4 sm:grid-cols-2">
-          <StatCounter value={clientCount} label={t("stat_clients")} />
+          <StatCounter value={Math.floor(clientCount / 10) * 10} suffix="+" label={t("stat_clients")} />
           <StatCounter
             value={companyFacts.referralPartners.count}
             suffix={companyFacts.referralPartners.plus ? "+" : ""}

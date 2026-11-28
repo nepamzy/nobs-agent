@@ -99,7 +99,7 @@ export function SiteFooter() {
         </div>
         <div className="mt-14 flex flex-col gap-3 border-t border-[var(--color-line)] pt-6 text-xs text-[var(--color-slate)] sm:flex-row sm:items-center sm:justify-between">
           <p>{siteContent.footer.copyright}</p>
-          <p className="font-[family-name:var(--font-mono)]">Kaduna · Remote-first</p>
+          <p className="font-[family-name:var(--font-mono)]">Kaduna, Nigeria</p>
         </div>
       </div>
       </footer>

@@ -19,7 +19,7 @@ export type Founder = {
 // and links are shown on the About page.
 const fallbackFounder: Founder = {
   name: "Nobert Agu",
-  role: "Founder",
+  role: "Founder, CEO & Senior Developer (Full-stack)",
   bio: "NOBS AGENT's founder, who sets the company's direction and standards.",
   photoUrl: null,
   githubUrl: "https://github.com/nepamzy",

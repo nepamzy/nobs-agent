@@ -31,18 +31,7 @@ export function PricingContent() {
       />
 
       <div className="mx-auto max-w-3xl px-6">
-        <div className="glass rounded-2xl p-6 text-sm text-[var(--color-slate)]">
-          <p>
-            <span className="font-medium text-[var(--color-brass)]">
-              {tp("Pricing is tailored, not listed.")}
-            </span>{" "}
-            {tp(
-              "NOBS AGENT is a newly launched studio, and every project is scoped and quoted individually so you get a real number for your actual work, not a generic card price. Book a free consultation, walk through what you need, and leave with the exact figure."
-            )}
-          </p>
-        </div>
-
-        <div className="mt-4 rounded-2xl border border-[var(--color-teal)]/40 p-6 text-sm text-[var(--color-slate)]">
+        <div className="rounded-2xl border border-[var(--color-teal)]/40 p-6 text-sm text-[var(--color-slate)]">
           <p className="flex items-center gap-2 font-medium text-[var(--color-teal)]">
             <Sparkles size={16} className="shrink-0" />
             {tp("AI built into every package")}

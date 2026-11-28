@@ -85,7 +85,7 @@ async function drawQr(c: Ctx, url: string, y: number, caption: string) {
 
 function drawFooter(c: Ctx) {
   c.page.drawLine({ start: { x: LEFT, y: 52 }, end: { x: RIGHT, y: 52 }, thickness: 0.6, color: LINE });
-  text(c, "NOBS AGENT  |  Kaduna, Nigeria, remote-first  |  nobsagent0@gmail.com  |  www.nobs-agent.site", LEFT, 38, 8, { color: SLATE });
+  text(c, "NOBS AGENT  |  Kaduna, Nigeria  |  nobsagent0@gmail.com  |  www.nobs-agent.site", LEFT, 38, 8, { color: SLATE });
 }
 
 function chip(c: Ctx, s: string, right: number, y: number, color: ReturnType<typeof rgb>) {

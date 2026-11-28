@@ -151,7 +151,7 @@ export function Hero({ clientCount }: { clientCount: number }) {
               className="mx-auto mt-12 max-w-xl lg:mx-0"
             >
               <div className="grid grid-cols-2 gap-6 text-left sm:grid-cols-3">
-                <StatCounter value={clientCount} label={t("stat_clients")} />
+                <StatCounter value={Math.floor(clientCount / 10) * 10} suffix="+" label={t("stat_clients")} />
                 <StatCounter
                   value={companyFacts.referralPartners.count}
                   suffix={companyFacts.referralPartners.plus ? "+" : ""}

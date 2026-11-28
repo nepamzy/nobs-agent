@@ -44,7 +44,7 @@ const SITE = "https://www.nobs-agent.site";
 const QUESTION_BANK = `
 === ABOUT NOBS AGENT ===
 Q: Who are you? / What is NOBS AGENT? / What do you do?
-A: A software and AI engineering company founded by Nobert Agu, based in Kaduna, Nigeria, and working remote-first with clients anywhere. We design and build websites, school and hospital portals, booking systems, online shops, custom web apps and AI automation for schools, hospitals, churches, hotels, restaurants, dealerships, real estate firms and growing businesses.
+A: A software and AI engineering company founded by Nobert Agu, based in Kaduna, Nigeria, and working with clients anywhere. We design and build websites, school and hospital portals, booking systems, online shops, custom web apps and AI automation for schools, hospitals, churches, hotels, restaurants, dealerships, real estate firms and growing businesses.
 Q: What does NOBS stand for? / Why the name?
 A: The site doesn't explain the name. If it matters to you, ask Nobert on WhatsApp.
 Q: Who is behind NOBS AGENT? / Who is the founder? / Who will I be working with?
@@ -58,7 +58,7 @@ A: Most institutions get offered either a cheap template that breaks under real 
 Q: Why shouldn't I just use a cheap template or website builder?
 A: Templates are fine for simple needs, but they often break under real use, can't handle things like real bookings, payments, records or user roles, and lock you into a platform. See the article "The real cost of a cheap website" on our blog.
 Q: Where are you located? Can we meet in person?
-A: Kaduna, Nigeria, and remote-first. When booking you can choose a video call, phone call or in-person meeting; in-person availability depends on location, which can be confirmed when you book.
+A: Kaduna, Nigeria. When booking you can choose a video call, phone call or in-person meeting; in-person availability depends on location, which can be confirmed when you book.
 Q: Do you work with clients outside Nigeria?
 A: Yes. We work with clients in any country; clients outside Nigeria pay in their own currency through Flutterwave.
 Q: Which industries do you work with?

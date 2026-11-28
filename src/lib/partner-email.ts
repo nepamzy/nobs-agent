@@ -23,7 +23,7 @@ function shell(title: string, bodyHtml: string) {
       <h1 style="font-size: 22px; margin: 0 0 24px;">${title}</h1>
       ${bodyHtml}
       <p style="font-family: Arial, sans-serif; font-size: 11px; color: #999; margin-top: 32px;">
-        NOBS AGENT · Kaduna, Nigeria, remote-first · nobsagent0@gmail.com
+        NOBS AGENT · Kaduna, Nigeria · nobsagent0@gmail.com
       </p>
     </div>
   `;

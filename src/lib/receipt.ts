@@ -69,7 +69,7 @@ export function buildReceiptHtml({
       }
 
       <p style="font-family: Arial, sans-serif; font-size: 11px; color: #999; margin-top: 32px;">
-        NOBS AGENT · Kaduna, Nigeria, remote-first · nobsagent0@gmail.com
+        NOBS AGENT · Kaduna, Nigeria · nobsagent0@gmail.com
       </p>
     </div>
   `;

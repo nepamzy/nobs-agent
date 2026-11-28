@@ -142,7 +142,7 @@ export async function resendPartnerAgreement(formData: FormData): Promise<Resend
             nobsagent0@gmail.com.
           </p>
           <p style="font-family: Arial, sans-serif; font-size: 11px; color: #999; margin-top: 32px;">
-            NOBS AGENT &middot; Kaduna, Nigeria, remote-first &middot; nobsagent0@gmail.com
+            NOBS AGENT &middot; Kaduna, Nigeria &middot; nobsagent0@gmail.com
           </p>
         </div>
       `,

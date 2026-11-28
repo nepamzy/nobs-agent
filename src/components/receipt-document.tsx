@@ -58,7 +58,7 @@ function Shell({ kind, code, children, pdfHref, qrSrc, qrCaption }: {
         </div>
       </div>
       <p className="mt-4 text-center text-xs text-[var(--color-slate)]">
-        NOBS AGENT, Kaduna, Nigeria, remote-first. Questions? nobsagent0@gmail.com
+        NOBS AGENT, Kaduna, Nigeria. Questions? nobsagent0@gmail.com
       </p>
     </div>
   );

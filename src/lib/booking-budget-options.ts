@@ -19,6 +19,11 @@ export function isAiAutomationService(serviceInterest: string): boolean {
   return AI_AUTOMATION_SERVICE_NAMES.includes(serviceInterest);
 }
 
+// Last choice in every "what are you looking to build?" list: picking it
+// swaps in a text box where the person writes what they want built. What they
+// write is what gets saved as the project, never this label.
+export const OTHER_SERVICE_OPTION = "Something else, I'll describe it";
+
 export const services = [
   // Listed first, deliberately — someone who doesn't yet know which
   // package they need shouldn't have to scroll past every option to find

@@ -16,8 +16,28 @@ async function getBookings() {
   }
 }
 
+// Clients who already have an account, for the "add a booking" client picker.
+async function getClientOptions() {
+  try {
+    const clients = await prisma.client.findMany({
+      where: { userId: { not: null } },
+      orderBy: { createdAt: "desc" },
+      take: 500,
+      select: { id: true, name: true, organization: true, user: { select: { email: true } } },
+    });
+    return clients.map((c) => ({
+      id: c.id,
+      name: c.name,
+      organization: c.organization,
+      email: c.user?.email ?? null,
+    }));
+  } catch {
+    return [];
+  }
+}
+
 export default async function AdminBookingsPage() {
-  const { rows, connected } = await getBookings();
+  const [{ rows, connected }, clientOptions] = await Promise.all([getBookings(), getClientOptions()]);
 
   // For a PENDING non-NGN booking, prefill the confirm form with the
   // package's researched international floor price
@@ -55,7 +75,7 @@ export default async function AdminBookingsPage() {
         </div>
       )}
 
-      {connected && <AddBookingForm />}
+      {connected && <AddBookingForm clients={clientOptions} />}
 
       {connected && rows.length === 0 && (
         <p className="mt-8 text-sm text-[var(--color-slate)]">No booking requests yet.</p>

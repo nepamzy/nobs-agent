@@ -1,12 +1,15 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { z } from "zod";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { sendBrevoEmail } from "@/lib/brevo";
 import { getSiteUrl } from "@/lib/env";
 import { buildReceiptHtml } from "@/lib/receipt";
+import { buildBookingEmail } from "@/lib/booking-emails";
+import { OTHER_SERVICE_OPTION } from "@/lib/booking-budget-options";
 import { prepareReceiptDelivery } from "@/lib/payment-receipt";
 import { notifyFlowmint } from "@/lib/flowmint";
 import { sendPushToUser } from "@/lib/push";
@@ -28,14 +31,33 @@ import type { BookingStatus } from "@prisma/client";
 const manualBookingSchema = z.object({
   fullName: z.string().trim().min(2, "Enter the client's name.").max(100),
   email: z.string().trim().email("Enter a valid email."),
+  // An existing client picked from the list. Optional: a phone-in lead has none.
+  clientId: z.string().trim().optional().or(z.literal("")),
   serviceInterest: z.string().trim().min(2, "Select what they're looking to build.").max(150),
-  budgetRange: z.string().trim().min(1, "Select a budget range."),
+  // Set when "Something else" was chosen: this is what they want built.
+  serviceOther: z.string().trim().max(150).optional().or(z.literal("")),
+  // How the budget was entered: a preset range, one exact amount, or a range.
+  budgetMode: z.enum(["preset", "amount", "range"]).default("preset"),
+  budgetRange: z.string().trim().max(120).optional().or(z.literal("")),
+  budgetAmount: z.string().trim().optional().or(z.literal("")),
+  budgetMin: z.string().trim().optional().or(z.literal("")),
+  budgetMax: z.string().trim().optional().or(z.literal("")),
   meetingType: z.enum(["video", "phone", "in-person"]),
   scheduledFor: z.string().refine((v) => !Number.isNaN(Date.parse(v)), {
     message: "Pick a valid date and time.",
   }),
   notes: z.string().trim().max(3000).optional().or(z.literal("")),
 });
+
+// "₦1,500,000" from what was typed ("1500000", "1,500,000", "1 500 000").
+function parseNairaAmount(raw: string | undefined): number | null {
+  const n = Number((raw ?? "").replace(/[,\s₦]/g, ""));
+  return Number.isFinite(n) && n > 0 ? Math.round(n) : null;
+}
+
+function formatNairaAmount(n: number) {
+  return `₦${n.toLocaleString("en-NG")}`;
+}
 
 export type CreateBookingManuallyResult = { ok: true } | { ok: false; error: string };
 
@@ -48,8 +70,14 @@ export async function createBookingManually(formData: FormData): Promise<CreateB
   const parsed = manualBookingSchema.safeParse({
     fullName: formData.get("fullName"),
     email: formData.get("email"),
+    clientId: formData.get("clientId") ?? "",
     serviceInterest: formData.get("serviceInterest"),
-    budgetRange: formData.get("budgetRange"),
+    serviceOther: formData.get("serviceOther") ?? "",
+    budgetMode: formData.get("budgetMode") ?? "preset",
+    budgetRange: formData.get("budgetRange") ?? "",
+    budgetAmount: formData.get("budgetAmount") ?? "",
+    budgetMin: formData.get("budgetMin") ?? "",
+    budgetMax: formData.get("budgetMax") ?? "",
     meetingType: formData.get("meetingType"),
     scheduledFor: formData.get("scheduledFor"),
     notes: formData.get("notes"),
@@ -58,25 +86,58 @@ export async function createBookingManually(formData: FormData): Promise<CreateB
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid input." };
   }
 
-  const { fullName, email, serviceInterest, budgetRange, meetingType, scheduledFor, notes } = parsed.data;
+  const { fullName, email, clientId, meetingType, scheduledFor, notes } = parsed.data;
   const scheduledDate = new Date(scheduledFor);
 
+  // What they want built: the picked package, or what was written in.
+  let serviceInterest = parsed.data.serviceInterest;
+  if (serviceInterest === OTHER_SERVICE_OPTION) {
+    serviceInterest = (parsed.data.serviceOther ?? "").trim();
+    if (serviceInterest.length < 2) return { ok: false, error: "Write what they want built." };
+  }
+
+  // The budget: a preset range, one exact amount, or a range you type.
+  let budgetRange: string;
+  if (parsed.data.budgetMode === "amount") {
+    const amount = parseNairaAmount(parsed.data.budgetAmount);
+    if (!amount) return { ok: false, error: "Enter the budget amount in Naira." };
+    budgetRange = formatNairaAmount(amount);
+  } else if (parsed.data.budgetMode === "range") {
+    const min = parseNairaAmount(parsed.data.budgetMin);
+    const max = parseNairaAmount(parsed.data.budgetMax);
+    if (!min || !max) return { ok: false, error: "Enter both ends of the budget range in Naira." };
+    if (max < min) return { ok: false, error: "The top of the range must not be below the bottom." };
+    budgetRange = min === max ? formatNairaAmount(min) : `${formatNairaAmount(min)} – ${formatNairaAmount(max)}`;
+  } else {
+    budgetRange = (parsed.data.budgetRange ?? "").trim();
+    if (!budgetRange) return { ok: false, error: "Select a budget range." };
+  }
+
   try {
-    // If this email already has an account, link the booking to it (and
-    // their Client record, if any) so it shows up in their own dashboard
-    // too — same as a booking made through the public form while signed
-    // in. A phone-in lead with no account yet just gets userId/clientId
-    // left null, same as any other unlinked booking already supported
-    // elsewhere in this schema.
-    const existingUser = await prisma.user.findUnique({ where: { email } });
-    const existingClient = existingUser
-      ? await prisma.client.findUnique({ where: { userId: existingUser.id } })
-      : null;
+    // Link the booking to the client's account so it shows in their own
+    // dashboard: the client picked from the list wins, otherwise the account
+    // with this email. A phone-in lead with no account yet just gets
+    // userId/clientId left null, same as any other unlinked booking.
+    let linkedUserId: string | undefined;
+    let linkedClientId: string | undefined;
+    if (clientId) {
+      const picked = await prisma.client.findUnique({ where: { id: clientId } });
+      if (!picked) return { ok: false, error: "That client could not be found. Pick again." };
+      linkedClientId = picked.id;
+      linkedUserId = picked.userId ?? undefined;
+    } else {
+      const existingUser = await prisma.user.findUnique({ where: { email } });
+      const existingClient = existingUser
+        ? await prisma.client.findUnique({ where: { userId: existingUser.id } })
+        : null;
+      linkedUserId = existingUser?.id;
+      linkedClientId = existingClient?.id;
+    }
 
     const booking = await prisma.booking.create({
       data: {
-        userId: existingUser?.id,
-        clientId: existingClient?.id,
+        userId: linkedUserId,
+        clientId: linkedClientId,
         fullName,
         email,
         serviceInterest,
@@ -87,6 +148,32 @@ export async function createBookingManually(formData: FormData): Promise<CreateB
         status: "PENDING",
       },
     });
+
+    // Tell the client: a custom NOBS AGENT email with every detail of what was
+    // booked for them. Sent after the response; a failure never undoes the booking.
+    if (process.env.BREVO_API_KEY) {
+      const mail = buildBookingEmail({
+        bookingId: booking.id,
+        name: fullName,
+        email,
+        serviceInterest,
+        budgetRange,
+        meetingType,
+        scheduledFor: scheduledDate,
+        notes: notes || null,
+        bookedBy: "team",
+        hasAccount: Boolean(linkedUserId),
+      });
+      after(() =>
+        sendBrevoEmail({
+          to: [{ email, name: fullName }],
+          subject: mail.subject,
+          htmlContent: mail.html,
+          textContent: mail.text,
+          replyTo: process.env.NEXT_PUBLIC_CONTACT_EMAIL?.trim() || "nobsagent0@gmail.com",
+        }).catch((err) => console.error("[createBookingManually] client email failed", err))
+      );
+    }
 
     try {
       const eventId = await createBookingCalendarEvent({

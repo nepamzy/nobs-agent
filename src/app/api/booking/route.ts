@@ -3,6 +3,8 @@ import { z } from "zod";
 import { rateLimit } from "@/lib/rate-limit";
 import { prisma } from "@/lib/prisma";
 import { sendBrevoEmail } from "@/lib/brevo";
+import { buildBookingEmail } from "@/lib/booking-emails";
+import { esc } from "@/lib/email-layout";
 import { auth } from "@/auth";
 import { checkBookingAvailability } from "@/lib/booking-availability";
 import { notifyAdminsPush } from "@/lib/push";
@@ -186,24 +188,36 @@ export async function POST(req: NextRequest) {
       // Notify the studio
       await sendBrevoEmail({
         to: [{ email: process.env.STUDIO_NOTIFICATION_EMAIL || "hello@nobsagent.com" }],
-        subject: `New booking request: ${fullName}`,
+        subject: `New booking request: ${fullName.replace(/\s+/g, " ")}`,
         htmlContent: [
-          `<p>Service: ${serviceInterest}</p>`,
-          `<p>Budget: ${budgetRange}</p>`,
-          `<p>Meeting type: ${meetingType}</p>`,
-          `<p>Requested time: ${new Date(scheduledFor).toString()}</p>`,
-          notes ? `<p>Notes: ${notes}</p>` : "",
+          `<p>Service: ${esc(serviceInterest)}</p>`,
+          `<p>Budget: ${esc(budgetRange)}</p>`,
+          `<p>Meeting type: ${esc(meetingType)}</p>`,
+          `<p>Requested time: ${esc(new Date(scheduledFor).toString())}</p>`,
+          notes ? `<p>Notes: ${esc(notes).replace(/\n/g, "<br>")}</p>` : "",
         ].join(""),
         replyTo: email,
       });
 
-      // Confirm to the requester
+      // Confirm to the requester, with every detail of what they booked.
+      const mail = buildBookingEmail({
+        bookingId: booking.id,
+        name: fullName,
+        email,
+        serviceInterest,
+        budgetRange,
+        meetingType,
+        scheduledFor: scheduledDate,
+        notes,
+        bookedBy: "client",
+        hasAccount: true,
+      });
       await sendBrevoEmail({
         to: [{ email, name: fullName }],
-        subject: "We've received your booking request",
-        htmlContent: `<p>Thanks ${fullName.split(" ")[0]}, your request for ${new Date(
-          scheduledFor
-        ).toDateString()} is in. I'll confirm the exact time within one business day.</p>`,
+        subject: mail.subject,
+        htmlContent: mail.html,
+        textContent: mail.text,
+        replyTo: process.env.NEXT_PUBLIC_CONTACT_EMAIL?.trim() || "nobsagent0@gmail.com",
       });
     }
 

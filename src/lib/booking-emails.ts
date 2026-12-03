@@ -1,8 +1,10 @@
 import {
+  CLEAR,
   GOLD,
   GOLD_DARK,
   INK,
   SLATE,
+  badge,
   button,
   contactEmail,
   emailShell,
@@ -110,7 +112,7 @@ export function buildBookingEmail(input: BookingEmailInput): { subject: string; 
       ([t, b], i) => `
     <tr>
       <td width="40" valign="top" style="padding: 0 14px 16px 0;">
-        <div style="width: 28px; height: 28px; line-height: 28px; border-radius: 14px; background: ${GOLD}; color: ${INK}; font-weight: bold; font-size: 13px; text-align: center; font-family: Arial, sans-serif;">${i + 1}</div>
+        ${badge(i + 1, 28)}
       </td>
       <td valign="top" style="padding: 0 0 16px 0; font-family: Arial, sans-serif; font-size: 14px; line-height: 1.6; color: ${INK};">
         <strong>${t}</strong><br /><span style="color: ${SLATE};">${b}</span>
@@ -127,7 +129,7 @@ export function buildBookingEmail(input: BookingEmailInput): { subject: string; 
         <tr>
           <td style="padding: 30px 32px 6px;">
             ${paragraph(`${team ? "Your project is on our books." : `Thank you, ${esc(first)}.`} ${lead}`, 20)}
-            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background: #f7f2e7; border: 1px solid ${GOLD}55; border-radius: 8px; border-collapse: separate;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#f7f2e7" style="background-color: #f7f2e7; border: 1px solid ${GOLD}55; border-radius: 8px; border-collapse: separate;">
               ${rows}
             </table>
           </td>
@@ -139,6 +141,7 @@ export function buildBookingEmail(input: BookingEmailInput): { subject: string; 
             ${paragraph(account, 16)}
             <div style="padding: 0 0 8px;">
               ${input.hasAccount ? button(dashboardUrl, "Open my dashboard") : button(signupUrl, "Create my account")}
+              ${CLEAR}
             </div>
           </td>
         </tr>

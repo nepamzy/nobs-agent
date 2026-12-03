@@ -1,12 +1,14 @@
 import {
-  GOLD,
+  CLEAR,
   GOLD_DARK,
   INK,
   SLATE,
+  badge,
   button,
   contactEmail,
   emailShell,
   esc,
+  panel,
   paragraph,
   sectionLabel,
   siteBase,
@@ -22,7 +24,7 @@ function step(n: number, title: string, body: string) {
   return `
     <tr>
       <td width="40" valign="top" style="padding: 0 14px 18px 0;">
-        <div style="width: 30px; height: 30px; line-height: 30px; border-radius: 15px; background: ${GOLD}; color: ${INK}; font-weight: bold; font-size: 14px; text-align: center; font-family: Arial, sans-serif;">${n}</div>
+        ${badge(n)}
       </td>
       <td valign="top" style="padding: 0 0 18px 0; font-family: Arial, sans-serif; font-size: 14px; line-height: 1.6; color: ${INK};">
         <strong style="font-size: 15px;">${title}</strong><br />
@@ -70,18 +72,15 @@ export function buildClientWelcomeEmail({
               ${button(bookingUrl, "Book a consultation")}
               ${button(projectUrl, "Start a project", false)}
               ${button(dashboardUrl, "Open my dashboard", false)}
+              ${CLEAR}
             </div>
           </td>
         </tr>
         <tr>
           <td style="padding: 0 32px 8px;">
-            <div style="background: #f7f2e7; border: 1px solid ${GOLD}55; border-radius: 8px; padding: 16px 18px; font-family: Arial, sans-serif; font-size: 14px; line-height: 1.6; color: ${INK};">
-              <strong>What you can count on</strong><br />
-              <span style="color: ${SLATE};">
-                Once your project is paid in full, the code, domain and database are yours. Every payment you
-                make comes with a numbered receipt you can open or download any time.
-              </span>
-            </div>
+            ${panel(
+              `<strong>What you can count on</strong><br /><span style="color: ${SLATE};">Once your project is paid in full, the code, domain and database are yours. Every payment you make comes with a numbered receipt you can open or download any time.</span>`
+            )}
           </td>
         </tr>
         <tr>

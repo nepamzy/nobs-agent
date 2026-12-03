@@ -3,7 +3,7 @@
 import { useState, type ChangeEvent } from "react";
 import { submitProjectBrief } from "@/app/dashboard/new-project/actions";
 import { TermsPanel } from "@/components/terms-panel";
-import { services, budgetOptionsForService } from "@/lib/booking-budget-options";
+import { services, budgetOptionsForService, OTHER_SERVICE_OPTION } from "@/lib/booking-budget-options";
 
 // Client component (not the plain server-action form this replaced) so the
 // budget dropdown can react to which package is picked — same rule as the
@@ -12,6 +12,7 @@ import { services, budgetOptionsForService } from "@/lib/booking-budget-options"
 export function NewProjectForm() {
   const [serviceInterest, setServiceInterest] = useState("");
   const [budgetRange, setBudgetRange] = useState("");
+  const [customService, setCustomService] = useState("");
 
   const budgetOptions = serviceInterest ? budgetOptionsForService(serviceInterest) : [];
 
@@ -40,7 +41,22 @@ export function NewProjectForm() {
           {services.map((s) => (
             <option key={s} value={s} className="bg-[var(--color-ink)]">{s}</option>
           ))}
+          <option value={OTHER_SERVICE_OPTION} className="bg-[var(--color-ink)]">{OTHER_SERVICE_OPTION}</option>
         </select>
+        {serviceInterest === OTHER_SERVICE_OPTION && (
+          <input
+            name="serviceOther"
+            required
+            minLength={2}
+            maxLength={150}
+            autoFocus
+            value={customService}
+            onChange={(e) => setCustomService(e.target.value)}
+            placeholder="Tell us what you would like to build"
+            aria-label="What would you like to build?"
+            className="mt-2 w-full rounded-lg border border-white/10 bg-white/5 px-4 py-3 text-sm outline-none transition focus:border-[var(--color-brass)]"
+          />
+        )}
       </div>
 
       <div className="grid gap-5 sm:grid-cols-2">

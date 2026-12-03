@@ -5,11 +5,14 @@ import { z } from "zod";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
+import { after } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { sendBrevoEmail } from "@/lib/brevo";
+import { buildBookingEmail } from "@/lib/booking-emails";
+import { esc } from "@/lib/email-layout";
 import { createBookingCalendarEvent, deleteBookingCalendarEvent } from "@/lib/google-calendar";
-import { budgetOptionsForService } from "@/lib/booking-budget-options";
+import { budgetOptionsForService, OTHER_SERVICE_OPTION } from "@/lib/booking-budget-options";
 
 const briefSchema = z
   .object({
@@ -33,8 +36,16 @@ export async function submitProjectBrief(formData: FormData) {
   const session = await auth();
   if (!session) throw new Error("Not authorized.");
 
+  // "Something else, I'll describe it": the project is what they wrote.
+  let serviceField = formData.get("serviceInterest");
+  if (serviceField === OTHER_SERVICE_OPTION) {
+    const typed = String(formData.get("serviceOther") ?? "").trim();
+    if (typed.length < 2) throw new Error("Tell us what you would like to build.");
+    serviceField = typed.slice(0, 150);
+  }
+
   const parsed = briefSchema.safeParse({
-    serviceInterest: formData.get("serviceInterest"),
+    serviceInterest: serviceField,
     budgetRange: formData.get("budgetRange"),
     meetingType: formData.get("meetingType"),
     scheduledFor: formData.get("scheduledFor"),
@@ -103,9 +114,34 @@ export async function submitProjectBrief(formData: FormData) {
   if (process.env.BREVO_API_KEY && process.env.STUDIO_NOTIFICATION_EMAIL) {
     await sendBrevoEmail({
       to: [{ email: process.env.STUDIO_NOTIFICATION_EMAIL }],
-      subject: `New project brief from dashboard: ${serviceInterest}`,
-      htmlContent: `<p>${session.user.name ?? session.user.email} submitted a new brief via the dashboard.</p><p><strong>${serviceInterest}</strong> · ${budgetRange} · ${meetingType}</p><p>Preferred time: ${new Date(scheduledFor).toString()}</p><p>${notes.replace(/\n/g, "<br>")}</p>`,
+      subject: `New project brief from dashboard: ${serviceInterest.replace(/\s+/g, " ")}`,
+      htmlContent: `<p>${esc(session.user.name ?? session.user.email ?? "A client")} submitted a new brief via the dashboard.</p><p><strong>${esc(serviceInterest)}</strong> · ${esc(budgetRange)} · ${esc(meetingType)}</p><p>Preferred time: ${esc(new Date(scheduledFor).toString())}</p><p>${esc(notes).replace(/\n/g, "<br>")}</p>`,
     });
+  }
+
+  // The client gets the details back too, in the NOBS AGENT booking email.
+  if (process.env.BREVO_API_KEY && email) {
+    const mail = buildBookingEmail({
+      bookingId: booking.id,
+      name: fullName,
+      email,
+      serviceInterest,
+      budgetRange,
+      meetingType,
+      scheduledFor: scheduledDate,
+      notes,
+      bookedBy: "client",
+      hasAccount: true,
+    });
+    after(() =>
+      sendBrevoEmail({
+        to: [{ email, name: fullName }],
+        subject: mail.subject,
+        htmlContent: mail.html,
+        textContent: mail.text,
+        replyTo: process.env.NEXT_PUBLIC_CONTACT_EMAIL?.trim() || "nobsagent0@gmail.com",
+      }).catch((err) => console.error("[submitProjectBrief] client email failed", err))
+    );
   }
 
   revalidatePath("/dashboard");

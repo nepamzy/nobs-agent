@@ -29,22 +29,6 @@ function shell(title: string, bodyHtml: string) {
   `;
 }
 
-export function buildClientWelcomeHtml({ clientName }: { clientName: string }) {
-  return shell(
-    "Welcome to NOBS Agent",
-    `
-      <p style="font-family: Arial, sans-serif; font-size: 14px; line-height: 1.6;">
-        Hi ${clientName}, your account is live — glad to have you.
-      </p>
-      <p style="font-family: Arial, sans-serif; font-size: 14px; line-height: 1.6;">
-        From your dashboard you can book a consultation, track any project we build together,
-        and message us directly whenever you need to. If you haven't already, booking a short
-        consultation is the fastest way to get started.
-      </p>
-    `
-  );
-}
-
 export function buildPartnerWelcomeHtml({
   partnerName,
   referralCode,

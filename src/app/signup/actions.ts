@@ -8,7 +8,7 @@ import { after } from "next/server";
 import { sendToFlowmint } from "@/lib/flowmint";
 import { prisma } from "@/lib/prisma";
 import { sendBrevoEmail } from "@/lib/brevo";
-import { buildClientWelcomeHtml } from "@/lib/partner-email";
+import { buildClientWelcomeEmail } from "@/lib/client-welcome-email";
 
 const REFERRAL_COOKIE = "nobs_ref";
 
@@ -96,12 +96,20 @@ export async function createClientAccount(formData: FormData): Promise<SignupRes
     const rawRef = formData.get("ref");
     await linkReferralIfPresent(user.id, email, typeof rawRef === "string" && rawRef ? rawRef : null);
 
+    // Welcome email, sent after the response so signup never waits on it.
+    // A failure is logged and never blocks the new account. Replies go to the
+    // studio inbox because the sender address is a no-reply one.
     if (process.env.BREVO_API_KEY) {
-      await sendBrevoEmail({
-        to: [{ email, name }],
-        subject: "Welcome to NOBS Agent",
-        htmlContent: buildClientWelcomeHtml({ clientName: name }),
-      }).catch((err) => console.error("[signup] welcome email failed", err));
+      const welcome = buildClientWelcomeEmail({ name, organization });
+      after(() =>
+        sendBrevoEmail({
+          to: [{ email, name }],
+          subject: welcome.subject,
+          htmlContent: welcome.html,
+          textContent: welcome.text,
+          replyTo: process.env.NEXT_PUBLIC_CONTACT_EMAIL?.trim() || "nobsagent0@gmail.com",
+        }).catch((err) => console.error("[signup] welcome email failed", err))
+      );
     }
 
     return { ok: true };

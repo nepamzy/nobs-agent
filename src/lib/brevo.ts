@@ -6,11 +6,12 @@ type SendEmailArgs = {
   to: { email: string; name?: string }[];
   subject: string;
   htmlContent: string;
+  textContent?: string;
   replyTo?: string;
   attachment?: { name: string; content: string }[]; // content is base64
 };
 
-export async function sendBrevoEmail({ to, subject, htmlContent, replyTo, attachment }: SendEmailArgs) {
+export async function sendBrevoEmail({ to, subject, htmlContent, textContent, replyTo, attachment }: SendEmailArgs) {
   const apiKey = process.env.BREVO_API_KEY;
   if (!apiKey) {
     console.warn("[brevo] BREVO_API_KEY not set, skipping email send.");
@@ -31,6 +32,7 @@ export async function sendBrevoEmail({ to, subject, htmlContent, replyTo, attach
       to,
       subject,
       htmlContent,
+      ...(textContent ? { textContent } : {}),
       ...(replyTo ? { replyTo: { email: replyTo } } : {}),
       ...(attachment ? { attachment } : {}),
     }),

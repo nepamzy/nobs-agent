@@ -8,6 +8,7 @@ import { TermsPanel } from "@/components/terms-panel";
 import {
   services,
   budgetOptionsForService,
+  OTHER_SERVICE_OPTION,
   isFixedRecurringRate,
   isAiAutomationService,
   recurringUnitFor,
@@ -110,6 +111,7 @@ export function BookingForm() {
   const [serviceInterest, setServiceInterest] = useState("");
   const [budgetRange, setBudgetRange] = useState("");
   const [customBudgetText, setCustomBudgetText] = useState("");
+  const [customServiceText, setCustomServiceText] = useState("");
   const [payCurrency, setPayCurrency] = useState<BookingCurrencyCode>("USD");
   const [currencyTouched, setCurrencyTouched] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
@@ -259,6 +261,10 @@ export function BookingForm() {
     if (data.budgetRange === OTHER_BUDGET_OPTION) {
       data.budgetRange = customBudgetText.trim();
     }
+    // Same for "Something else": save what they wrote as the project.
+    if (data.serviceInterest === OTHER_SERVICE_OPTION) {
+      data.serviceInterest = customServiceText.trim();
+    }
 
     try {
       await submitBooking(data);
@@ -369,7 +375,24 @@ export function BookingForm() {
               </option>
             ))}
           </optgroup>
+          <option value={OTHER_SERVICE_OPTION} className="bg-[var(--color-ink)]">
+            {OTHER_SERVICE_OPTION}
+          </option>
         </select>
+        {serviceInterest === OTHER_SERVICE_OPTION && (
+          <input
+            type="text"
+            required
+            minLength={2}
+            maxLength={150}
+            autoFocus
+            value={customServiceText}
+            onChange={(e) => setCustomServiceText(e.target.value)}
+            placeholder="Tell us what you would like to build"
+            aria-label="What would you like to build?"
+            className="mt-2 w-full rounded-lg border border-white/10 bg-white/5 px-4 py-3 text-sm outline-none transition focus:border-[var(--color-brass)]"
+          />
+        )}
       </div>
 
       <div>

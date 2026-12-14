@@ -128,6 +128,7 @@ export function NewProjectForm() {
           id="new-project-notes"
           name="notes"
           required
+          minLength={20}
           rows={6}
           placeholder="What are you building, who is it for, and what should it be able to do? Any deadlines or must-haves are useful here too."
           className="w-full rounded-lg border border-white/10 bg-white/5 px-4 py-3 text-sm outline-none transition focus:border-[var(--color-brass)]"

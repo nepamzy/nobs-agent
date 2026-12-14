@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
-import { FolderPlus, MessageSquare, CreditCard, ArrowUpRight } from "lucide-react";
+import { FolderPlus, MessageSquare, CreditCard, ArrowUpRight, CalendarClock } from "lucide-react";
+import { bookingReference } from "@/lib/booking-emails";
 import { TestimonialPopup } from "@/components/testimonial-popup";
 
 const statusLabels: Record<string, string> = {
@@ -11,6 +12,49 @@ const statusLabels: Record<string, string> = {
   REVISION: "Revision",
   DELIVERED: "Delivered",
 };
+
+const bookingStatusLabels: Record<string, string> = {
+  PENDING: "Awaiting confirmation",
+  CONFIRMED: "Confirmed",
+  COMPLETED: "Completed",
+  REJECTED: "Not accepted",
+  CANCELLED: "Cancelled",
+};
+
+const meetingLabels: Record<string, string> = {
+  video: "Video call",
+  phone: "Phone call",
+  "in-person": "In person (Kaduna)",
+};
+
+// The booking form stores the time exactly as it was typed, so it is shown
+// back the same way (no timezone shifting), same as in the emails.
+function formatWhen(d: Date) {
+  return new Intl.DateTimeFormat("en-GB", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+    timeZone: "UTC",
+  }).format(d);
+}
+
+// Every booking made by this person or for them (by account or by email), so
+// a booking placed on the public form shows up here straight away.
+async function getMyBookings(userId: string, email: string | null | undefined) {
+  try {
+    return await prisma.booking.findMany({
+      where: { OR: [{ userId }, ...(email ? [{ email: { equals: email, mode: "insensitive" as const } }] : [])] },
+      orderBy: { createdAt: "desc" },
+      take: 50,
+    });
+  } catch {
+    return [];
+  }
+}
 
 function fetchClientProjects(userId: string) {
   return prisma.project.findMany({
@@ -52,6 +96,7 @@ export default async function DashboardOverviewPage() {
   const session = await auth();
   const { projects, connected } = await getClientProjects(session!.user.id);
   const pendingTestimonial = await getPendingTestimonialProject(session!.user.id);
+  const myBookings = await getMyBookings(session!.user.id, session!.user.email);
 
   return (
     <div>
@@ -89,6 +134,43 @@ export default async function DashboardOverviewPage() {
           <CreditCard size={18} className="text-[var(--color-brass)]" /> Make a payment
         </Link>
       </div>
+
+      {myBookings.length > 0 && (
+        <div className="mt-6">
+          <h2 className="mb-3 font-[family-name:var(--font-mono)] text-xs uppercase tracking-wider text-[var(--color-brass)]">
+            Your bookings ({myBookings.length})
+          </h2>
+          <div className="space-y-3">
+            {myBookings.map((b) => (
+              <div key={b.id} className="glass rounded-2xl p-5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p className="font-[family-name:var(--font-display)] text-base font-medium">{b.serviceInterest}</p>
+                    <p className="mt-1 text-xs text-[var(--color-slate)]">
+                      {bookingReference(b.id)} · Budget: {b.budgetRange}
+                    </p>
+                  </div>
+                  <span className="rounded-full border border-[var(--color-line)] px-2.5 py-0.5 text-[11px] uppercase tracking-wider text-[var(--color-slate)]">
+                    {bookingStatusLabels[b.status] ?? b.status}
+                  </span>
+                </div>
+                <p className="mt-3 flex items-center gap-1.5 text-xs text-[var(--color-slate)]">
+                  <CalendarClock size={13} className="text-[var(--color-brass)]" />
+                  {meetingLabels[b.meetingType] ?? b.meetingType} · {formatWhen(b.scheduledFor)}
+                </p>
+                {b.agreedAmount != null && (
+                  <Link
+                    href="/dashboard/payments"
+                    className="mt-3 inline-flex items-center gap-1 text-xs text-[var(--color-brass)] underline underline-offset-4"
+                  >
+                    See price and payments <ArrowUpRight size={12} />
+                  </Link>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {!connected && (
         <div className="glass mt-6 rounded-2xl p-8 text-sm text-[var(--color-slate)]">

@@ -211,10 +211,12 @@ export async function deleteBooking(formData: FormData) {
   const id = formData.get("id");
   if (typeof id !== "string") throw new Error("Missing booking id.");
 
-  // BookingPayment rows reference this booking without cascade delete, so
-  // they have to go first or the delete below fails on the foreign key.
+  // BookingPayment and BookingFile rows reference this booking without
+  // cascade delete, so they have to go first or the delete below fails on the
+  // foreign key (a booking with an attached file could not be deleted).
   await prisma.$transaction([
     prisma.bookingPayment.deleteMany({ where: { bookingId: id } }),
+    prisma.bookingFile.deleteMany({ where: { bookingId: id } }),
     prisma.booking.delete({ where: { id } }),
   ]);
 

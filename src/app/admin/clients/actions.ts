@@ -4,6 +4,7 @@ import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
+import { anonymizeUserAccount } from "@/lib/delete-user-account";
 
 async function requireAdmin() {
   const session = await auth();
@@ -64,6 +65,11 @@ export async function deleteClient(formData: FormData) {
   const id = formData.get("id");
   if (typeof id !== "string") throw new Error("Missing client id.");
 
+  // The login account behind this client, if there is one. Deleting only the
+  // client profile used to leave that account (and its email) behind, so the
+  // person could never sign up again with the same email.
+  const existing = await prisma.client.findUnique({ where: { id }, select: { userId: true } });
+
   // A hard delete, but done safely: detach dependent records first so a
   // foreign-key constraint doesn't silently block the delete. Testimonials
   // belong to the client so they go too; projects and bookings are kept
@@ -75,7 +81,19 @@ export async function deleteClient(formData: FormData) {
     prisma.client.delete({ where: { id } }),
   ]);
 
+  // Free the email: the account is anonymised (its records stay on file) so
+  // the same address can be used to sign up again. Staff accounts are never
+  // touched, and an already-deleted account is simply skipped.
+  if (existing?.userId) {
+    try {
+      await anonymizeUserAccount(existing.userId);
+    } catch (err) {
+      console.error("[deleteClient] could not free the login email", err);
+    }
+  }
+
   revalidatePath("/admin/clients");
+  revalidatePath("/admin/trash");
   revalidatePath("/");
 }
 

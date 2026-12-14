@@ -90,7 +90,7 @@ export function ClientSearchList({
             <form action={deleteClient}>
               <input type="hidden" name="id" value={c.id} />
               <ConfirmSubmit
-                message={`Delete "${c.name}"? This can't be undone.`}
+                message={`Delete "${c.name}" and their login? Their email is freed so they can sign up again. Their bookings and payments stay on file.`}
                 title="Delete"
                 className="rounded-lg border border-[var(--color-line)] p-2 transition hover:border-red-500/50 hover:text-red-400"
               >

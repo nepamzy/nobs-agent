@@ -9,6 +9,7 @@ import { sendToFlowmint } from "@/lib/flowmint";
 import { prisma } from "@/lib/prisma";
 import { sendBrevoEmail } from "@/lib/brevo";
 import { buildClientWelcomeEmail } from "@/lib/client-welcome-email";
+import { anonymizeUserAccount } from "@/lib/delete-user-account";
 
 const REFERRAL_COOKIE = "nobs_ref";
 
@@ -64,9 +65,17 @@ export async function createClientAccount(formData: FormData): Promise<SignupRes
   const { name, organization, email, phone, password } = parsed.data;
 
   try {
-    const existing = await prisma.user.findUnique({ where: { email } });
+    const existing = await prisma.user.findUnique({ where: { email }, include: { client: { select: { id: true } } } });
     if (existing) {
-      return { ok: false, error: "An account with this email already exists. Try signing in instead." };
+      // A client login with no client profile is what is left when a client
+      // was deleted from the admin before deleting also freed the email. That
+      // person is allowed back in: release the old account (its bookings and
+      // payments stay on file) and carry on with the new signup.
+      const leftBehindByDeletion = existing.role === "CLIENT" && !existing.client && !existing.deletedAt;
+      if (!leftBehindByDeletion) {
+        return { ok: false, error: "An account with this email already exists. Try signing in instead." };
+      }
+      await anonymizeUserAccount(existing.id);
     }
 
     const passwordHash = await bcrypt.hash(password, 12);

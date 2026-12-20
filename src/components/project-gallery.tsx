@@ -22,14 +22,14 @@ export function ProjectGallery({ images, title }: { images: string[]; title: str
             key={url}
             type="button"
             onClick={() => setOpenIndex(i)}
-            className="group relative aspect-video w-full overflow-hidden rounded-xl border border-[var(--color-line)]"
+            className="group relative aspect-video w-full overflow-hidden rounded-xl border border-[var(--color-line)] bg-black/30"
           >
             <Image
               src={url}
               alt={`${title} screenshot ${i + 1}`}
               fill
               sizes="(max-width: 640px) 100vw, 50vw"
-              className="object-cover transition duration-300 group-hover:scale-105"
+              className="object-contain"
             />
           </button>
         ))}

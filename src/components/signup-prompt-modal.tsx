@@ -98,6 +98,17 @@ export function SignupPromptModal({
             required
             className="w-full rounded-lg border border-white/10 bg-white/5 px-4 py-2.5 text-sm outline-none transition focus:border-[var(--color-brass)]"
           />
+          <input
+            name="phone"
+            type="tel"
+            inputMode="tel"
+            autoComplete="tel"
+            placeholder="Phone number"
+            required
+            minLength={7}
+            maxLength={20}
+            className="w-full rounded-lg border border-white/10 bg-white/5 px-4 py-2.5 text-sm outline-none transition focus:border-[var(--color-brass)]"
+          />
           <PasswordInput name="password" placeholder="Password (min 8 characters)" required minLength={8} />
 
           {error && <p className="text-sm text-red-400">{error}</p>}

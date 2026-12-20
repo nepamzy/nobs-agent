@@ -91,13 +91,13 @@ export function AboutContent({ founder, clientCount }: { founder: Founder; clien
         whileInView={{ opacity: 1, y: 0 }}
         viewport={{ once: true, margin: "-80px" }}
         transition={{ duration: 0.5 }}
-        className="glass flex flex-col items-start gap-6 rounded-2xl p-8 sm:flex-row sm:items-center">
-        <div className="relative h-24 w-24 shrink-0 overflow-hidden rounded-full border border-[var(--color-line)] bg-white/5">
+        className="glass flex flex-col items-start gap-8 rounded-2xl p-6 sm:flex-row sm:items-center sm:p-8">
+        <div className="relative aspect-[4/5] w-full shrink-0 overflow-hidden rounded-2xl border border-[var(--color-line)] bg-black/30 sm:w-80">
           {founder.photoUrl && isCloudinaryUrl(founder.photoUrl) ? (
-            <Image src={founder.photoUrl} alt={founder.name} fill sizes="96px" className="object-cover" />
+            <Image src={founder.photoUrl} alt={founder.name} fill sizes="(max-width: 640px) 100vw, 320px" className="object-contain" />
           ) : founder.photoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element -- manually pasted URL, host not known ahead of time so next/image can't optimize it
-            <img src={founder.photoUrl} alt={founder.name} className="h-full w-full object-cover" />
+            <img src={founder.photoUrl} alt={founder.name} className="h-full w-full object-contain" />
           ) : null}
         </div>
 

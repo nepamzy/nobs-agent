@@ -78,7 +78,7 @@ export function GalleryUpload({
         <div className="mb-3 grid grid-cols-4 gap-2 sm:grid-cols-6">
           {urls.map((url, i) => (
             <div key={url} className="group relative aspect-square overflow-hidden rounded-lg border border-white/10">
-              <Image src={url} alt="" fill sizes="(max-width: 640px) 25vw, 16vw" className="object-cover" />
+              <Image src={url} alt="" fill sizes="(max-width: 640px) 25vw, 16vw" className="object-contain" />
               <button
                 type="button"
                 onClick={() => removeAt(i)}

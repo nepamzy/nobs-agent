@@ -70,10 +70,10 @@ export function ImageUpload({
       <div className="flex items-start gap-4">
         <div className="relative flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-white/10 bg-white/5">
           {url && isCloudinaryUrl(url) ? (
-            <Image src={url} alt="" fill sizes="96px" className="object-cover" />
+            <Image src={url} alt="" fill sizes="96px" className="object-contain" />
           ) : url ? (
             // eslint-disable-next-line @next/next/no-img-element -- manually pasted URL, host not known ahead of time so next/image can't optimize it
-            <img src={url} alt="" className="h-full w-full object-cover" />
+            <img src={url} alt="" className="h-full w-full object-contain" />
           ) : (
             <ImageIcon size={20} className="text-[var(--color-slate)]" />
           )}

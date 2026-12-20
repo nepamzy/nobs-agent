@@ -17,13 +17,13 @@ export function ProjectCover({
 }) {
   if (coverImage && isCloudinaryUrl(coverImage)) {
     return (
-      <div className={`relative overflow-hidden rounded-2xl border border-[var(--color-line)] ${className}`}>
+      <div className={`relative overflow-hidden rounded-2xl border border-[var(--color-line)] bg-black/30 ${className}`}>
         <Image
           src={coverImage}
           alt={title ? `${title} cover` : ""}
           fill
           sizes="(max-width: 640px) 100vw, 50vw"
-          className="object-cover"
+          className="object-contain"
         />
       </div>
     );
@@ -35,7 +35,7 @@ export function ProjectCover({
       <img
         src={coverImage}
         alt={title ? `${title} cover` : ""}
-        className={`rounded-2xl border border-[var(--color-line)] object-cover ${className}`}
+        className={`rounded-2xl border border-[var(--color-line)] bg-black/30 object-contain ${className}`}
       />
     );
   }

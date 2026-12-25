@@ -1,9 +1,4 @@
-// Server-side rate fetcher shared by /api/exchange-rates (the client-side
-// currency switcher's data source) and anything running on the server that
-// needs a rate directly — e.g. /pay/[id]'s page component and the
-// Flutterwave verify route, both of which need a rate BEFORE a browser
-// exists to hit the API route, so they call this directly instead of
-// fetching their own site over HTTP.
+// Exchange rates for the budgets on the booking form, the admin and Flutterwave payments.
 
 const SOURCE_URL = "https://open.er-api.com/v6/latest/USD";
 

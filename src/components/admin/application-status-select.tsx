@@ -1,32 +1,37 @@
 "use client";
 
-import { useRef } from "react";
+import type { ApplicationStatus } from "@prisma/client";
 import { updateApplicationStatus } from "@/app/admin/careers/applications/[id]/actions";
+import { applicationStatus } from "@/lib/application-status";
 
+/** Saves as soon as another one is chosen. The applicant sees it on their page. */
 export function ApplicationStatusSelect({
   applicationId,
   currentStatus,
 }: {
   applicationId: string;
-  currentStatus: string;
+  currentStatus: ApplicationStatus;
 }) {
-  const formRef = useRef<HTMLFormElement>(null);
-
   return (
-    <form ref={formRef} action={updateApplicationStatus}>
+    <form action={updateApplicationStatus}>
       <input type="hidden" name="applicationId" value={applicationId} />
-      <select
-        name="status"
-        defaultValue={currentStatus}
-        onChange={() => formRef.current?.requestSubmit()}
-        className="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm outline-none focus:border-[var(--color-brass)]"
-      >
-        <option value="RECEIVED" className="bg-[var(--color-ink)]">Received</option>
-        <option value="IN_REVIEW" className="bg-[var(--color-ink)]">In review</option>
-        <option value="INTERVIEWING" className="bg-[var(--color-ink)]">Interviewing</option>
-        <option value="REJECTED" className="bg-[var(--color-ink)]">Rejected</option>
-        <option value="HIRED" className="bg-[var(--color-ink)]">Hired</option>
-      </select>
+      <label className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span className="font-semibold">Where it stands</span>
+        <select
+          key={currentStatus}
+          name="status"
+          defaultValue={currentStatus}
+          onChange={(event) => event.currentTarget.form?.requestSubmit()}
+          className="input min-h-11! w-auto! py-1.5!"
+        >
+          {Object.entries(applicationStatus).map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+        <span className="text-muted">They see this on their own page.</span>
+      </label>
     </form>
   );
 }

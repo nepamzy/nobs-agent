@@ -1,331 +1,163 @@
-"use client";
+import type { ReactNode } from "react";
+import type { Project } from "@prisma/client";
+import { createProject, updateProject } from "@/app/admin/portfolio/actions";
+import { GalleryUpload } from "@/components/admin/gallery-upload";
+import { ImageUpload } from "@/components/admin/image-upload";
+import { SavedForm } from "@/components/saved-form";
 
-import { useActionState } from "react";
-import { useFormStatus } from "react-dom";
-import { ImageUpload } from "./image-upload";
-import { GalleryUpload } from "./gallery-upload";
-import type { ProjectFormState } from "@/app/admin/portfolio/actions";
+type Values = Partial<Project> & { clientName?: string };
 
-type ProjectFormValues = {
-  id?: string;
-  title: string;
-  slug: string;
-  summary: string;
-  industry: string;
-  problem: string;
-  solution: string;
-  results: string;
-  constraints?: string | null;
-  architecture?: string | null;
-  keyEngineeringDecisions?: string | null;
-  security?: string | null;
-  performance?: string | null;
-  durationWeeks: number | null;
-  liveUrl: string | null;
-  githubUrl: string | null;
-  coverImage: string | null;
-  technologies: string[];
-  featured: boolean;
-  hidden: boolean;
-  nda: boolean;
-  clientName?: string;
-  gallery?: string[];
-};
+const card = "glass grid gap-5 rounded-2xl p-5 sm:p-6";
 
-const inputClass =
-  "w-full rounded-lg border border-white/10 bg-white/5 px-4 py-3 text-sm outline-none transition focus:border-[var(--color-brass)]";
-const labelClass = "mb-1.5 block text-xs font-medium text-[var(--color-slate)]";
-
-// Submits via useActionState — not a bare `action={fn}` — so a thrown
-// validation or database error comes back as state the form can show
-// inline, instead of crashing straight to Next.js's generic error screen
-// with no indication of what was wrong (see the comment on createProject
-// in actions.ts for how that used to read to an admin: "I can't add a
-// project").
-function SubmitButton({ isEdit }: { isEdit: boolean }) {
-  const { pending } = useFormStatus();
+function Field({
+  name,
+  label,
+  hint,
+  value,
+  long = false,
+  placeholder,
+}: {
+  name: string;
+  label: string;
+  hint?: ReactNode;
+  value?: string | number | null;
+  /** Room for more than one line. */
+  long?: boolean;
+  placeholder?: string;
+}) {
+  const field = {
+    id: `project-${name}`,
+    name,
+    placeholder,
+    defaultValue: value ?? undefined,
+    className: "input",
+    "aria-describedby": hint ? `project-${name}-hint` : undefined,
+  };
   return (
-    <button
-      type="submit"
-      disabled={pending}
-      className="inline-flex items-center gap-2 rounded-full bg-[var(--color-brass)] px-6 py-3 text-sm font-medium text-[var(--color-ink)] transition hover:opacity-90 disabled:opacity-60"
-    >
-      {pending ? "Saving…" : isEdit ? "Save changes" : "Create project"}
-    </button>
+    <div>
+      <label htmlFor={field.id} className="field-label">
+        {label}
+      </label>
+      {long ? <textarea {...field} className="input min-h-28 [field-sizing:content]" /> : <input type="text" {...field} />}
+      {hint && (
+        <p id={field["aria-describedby"]} className="mt-1.5 text-muted">
+          {hint}
+        </p>
+      )}
+    </div>
   );
 }
 
-export function ProjectForm({
-  action,
-  defaultValues,
-}: {
-  action: (prevState: ProjectFormState, formData: FormData) => Promise<ProjectFormState>;
-  defaultValues?: Partial<ProjectFormValues>;
-}) {
-  const [state, formAction] = useActionState<ProjectFormState, FormData>(action, undefined);
-
+function Tick({ name, on, children }: { name: string; on?: boolean; children: ReactNode }) {
   return (
-    <form action={formAction} className="glass space-y-5 rounded-2xl p-8">
-      {defaultValues?.id && <input type="hidden" name="id" value={defaultValues.id} />}
+    <label className="flex items-start gap-3">
+      <input type="checkbox" name={name} defaultChecked={on} className="mt-0.5 h-6 w-6 shrink-0 accent-accent" />
+      <span>{children}</span>
+    </label>
+  );
+}
 
-      {state?.error && (
-        <div className="rounded-lg border border-red-400/40 bg-red-400/10 px-4 py-3 text-sm text-red-300">
-          {state.error}
-        </div>
-      )}
+/** Everything the website shows about a project. Only what is filled in is shown. */
+export function ProjectForm({ project }: { project?: Values }) {
+  return (
+    <SavedForm
+      action={project ? updateProject : createProject}
+      button={project ? "Save changes" : "Add the project"}
+      busy="Saving"
+      done="Saved."
+    >
+      {project && <input type="hidden" name="id" value={project.id} />}
 
-      <div className="grid gap-5 sm:grid-cols-2">
-        <div>
-          <label htmlFor="project-form-title" className={labelClass}>Title (optional)</label>
-          <input
-            id="project-form-title"
-            name="title"
-            placeholder="Untitled project"
-            defaultValue={defaultValues?.title}
-            className={inputClass}
-          />
-        </div>
-        <div>
-          <label htmlFor="project-form-slug" className={labelClass}>Slug (leave blank to auto-generate)</label>
-          <input id="project-form-slug" name="slug" defaultValue={defaultValues?.slug} className={inputClass} />
-        </div>
-      </div>
-
-      <div>
-        <label htmlFor="project-form-summary" className={labelClass}>Summary (optional)</label>
-        <textarea
-          id="project-form-summary"
+      <section className={card}>
+        <Field
+          name="title"
+          label="Name of the project"
+          placeholder="Lumine: Distribution Management System"
+          hint="What it is can follow after a colon."
+          value={project?.title}
+        />
+        <Field
           name="summary"
-          rows={2}
-          defaultValue={defaultValues?.summary}
-          className={inputClass}
+          label="In one or two sentences"
+          long
+          hint="Shown under the name, and when somebody shares the link."
+          value={project?.summary}
         />
-      </div>
-
-      <div className="grid gap-5 sm:grid-cols-2">
-        <div>
-          <label htmlFor="project-form-client-name" className={labelClass}>Client name</label>
-          <input
-            id="project-form-client-name"
-            name="clientName"
-            defaultValue={defaultValues?.clientName}
-            placeholder="e.g. Riverside Hotel"
-            className={inputClass}
-          />
-          <p className="mt-1 text-[11px] text-[var(--color-slate)]">
-            Auto-creates the client if it doesn&apos;t exist yet, and adds to the clients count on the homepage.
-          </p>
-        </div>
-        <div>
-          <label htmlFor="project-form-industry" className={labelClass}>Industry (optional)</label>
-          <input
-            id="project-form-industry"
-            name="industry"
-            defaultValue={defaultValues?.industry}
-            className={inputClass}
-          />
-        </div>
-      </div>
-
-      <div className="grid gap-5 sm:grid-cols-2">
-        <div>
-          <label htmlFor="project-form-duration-weeks" className={labelClass}>Duration (weeks)</label>
-          <input
-            id="project-form-duration-weeks"
-            name="durationWeeks"
-            type="number"
-            min={1}
-            defaultValue={defaultValues?.durationWeeks ?? undefined}
-            className={inputClass}
-          />
-        </div>
-      </div>
-
-      <div>
-        <label htmlFor="project-form-technologies" className={labelClass}>Technologies (comma-separated)</label>
-        <input
-          id="project-form-technologies"
-          name="technologies"
-          defaultValue={defaultValues?.technologies?.join(", ")}
-          placeholder="Next.js, PostgreSQL, Paystack"
-          className={inputClass}
-        />
-      </div>
-
-      <div className="grid gap-5 sm:grid-cols-3">
-        <div>
-          <label htmlFor="project-form-problem" className={labelClass}>Problem (optional)</label>
-          <textarea
-            id="project-form-problem"
-            name="problem"
-            rows={4}
-            defaultValue={defaultValues?.problem}
-            className={inputClass}
-          />
-        </div>
-        <div>
-          <label htmlFor="project-form-solution" className={labelClass}>Solution (optional)</label>
-          <textarea
-            id="project-form-solution"
-            name="solution"
-            rows={4}
-            defaultValue={defaultValues?.solution}
-            className={inputClass}
-          />
-        </div>
-        <div>
-          <label htmlFor="project-form-results" className={labelClass}>Results (optional)</label>
-          <textarea
-            id="project-form-results"
-            name="results"
-            rows={4}
-            defaultValue={defaultValues?.results}
-            className={inputClass}
-          />
-        </div>
-      </div>
-
-      <div>
-        <h3 className="mb-1 font-[family-name:var(--font-display)] text-sm font-medium text-[var(--color-paper)]">
-          Engineering deep dive
-        </h3>
-        <p className="mb-4 text-[11px] text-[var(--color-slate)]">
-          All optional. Fill in what applies to this project, shown on the case study/detail page
-          when present, hidden entirely when left blank.
-        </p>
         <div className="grid gap-5 sm:grid-cols-2">
-          <div>
-            <label htmlFor="project-form-constraints" className={labelClass}>Constraints</label>
-            <textarea
-              id="project-form-constraints"
-              name="constraints"
-              rows={4}
-              defaultValue={defaultValues?.constraints ?? undefined}
-              className={inputClass}
-            />
-          </div>
-          <div>
-            <label htmlFor="project-form-architecture" className={labelClass}>Architecture</label>
-            <textarea
-              id="project-form-architecture"
-              name="architecture"
-              rows={4}
-              defaultValue={defaultValues?.architecture ?? undefined}
-              className={inputClass}
-            />
-          </div>
-          <div>
-            <label htmlFor="project-form-key-engineering-decisions" className={labelClass}>Key engineering decisions</label>
-            <textarea
-              id="project-form-key-engineering-decisions"
-              name="keyEngineeringDecisions"
-              rows={4}
-              defaultValue={defaultValues?.keyEngineeringDecisions ?? undefined}
-              className={inputClass}
-            />
-          </div>
-          <div>
-            <label htmlFor="project-form-security" className={labelClass}>Security</label>
-            <textarea
-              id="project-form-security"
-              name="security"
-              rows={4}
-              defaultValue={defaultValues?.security ?? undefined}
-              className={inputClass}
-            />
-          </div>
-          <div>
-            <label htmlFor="project-form-performance" className={labelClass}>Performance</label>
-            <textarea
-              id="project-form-performance"
-              name="performance"
-              rows={4}
-              defaultValue={defaultValues?.performance ?? undefined}
-              className={inputClass}
-            />
-          </div>
+          <Field name="industry" label="Kind of business" placeholder="Education" value={project?.industry} />
+          <Field
+            name="clientName"
+            label="Name of the client (optional)"
+            hint="Shown on the project’s page. Leave it empty to keep it private."
+            value={project?.clientName}
+          />
         </div>
-      </div>
+        <Field name="liveUrl" label="Address of the website (optional)" placeholder="example.com" value={project?.liveUrl} />
+        <Tick name="nda" on={project?.nda}>
+          <span className="font-semibold">Keep the address and the client private</span>
+          <span className="block text-muted">
+            For work under an NDA. You still see both here, visitors never do. The rest of the project shows as usual.
+          </span>
+        </Tick>
+      </section>
 
-      <div className="grid gap-5 sm:grid-cols-2">
-        <ImageUpload
-          name="coverImage"
-          label="Cover image"
-          defaultValue={defaultValues?.coverImage}
-          folder="nobs-agent/portfolio"
-        />
-        <div className="grid gap-5">
-          <div>
-            <label htmlFor="project-form-live-url" className={labelClass}>Live URL</label>
-            {/* type="text", not "url" — the browser's own url-input
-                validation silently blocks submitting the whole form on
-                something like "example.com" with no scheme, with no
-                visible message beyond a small native tooltip. The server
-                action normalizes a bare domain to https:// and gives a
-                real, visible error for anything it still can't parse. */}
-            <input
-              id="project-form-live-url"
-              name="liveUrl"
-              type="text"
-              inputMode="url"
-              placeholder="example.com"
-              defaultValue={defaultValues?.liveUrl ?? undefined}
-              className={inputClass}
-            />
-          </div>
-          <div>
-            <label htmlFor="project-form-github-url" className={labelClass}>GitHub URL</label>
-            <input
-              id="project-form-github-url"
-              name="githubUrl"
-              type="text"
-              inputMode="url"
-              placeholder="github.com/your-org/your-repo"
-              defaultValue={defaultValues?.githubUrl ?? undefined}
-              className={inputClass}
-            />
-          </div>
+      <section className={card}>
+        <div>
+          <ImageUpload name="coverImage" label="Main picture" defaultValue={project?.coverImage} folder="nobs-agent/portfolio" />
+          <p className="mt-2 text-muted">A screenshot of the website works best. The whole picture is always shown.</p>
         </div>
-      </div>
+        <GalleryUpload defaultValues={project?.gallery} />
+      </section>
 
-      <GalleryUpload defaultValues={defaultValues?.gallery ?? []} />
+      <section className={card}>
+        <div>
+          <h3 className="text-xl font-bold">The story</h3>
+          <p className="text-muted">Only what is true, and what the client is happy for people to read.</p>
+        </div>
+        <Field name="problem" label="What was the problem?" long value={project?.problem} />
+        <Field name="solution" label="What did we build?" long value={project?.solution} />
+        <Field name="results" label="What is better now?" long value={project?.results} />
+      </section>
 
-      <div className="flex gap-6">
-        <label className="flex items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            name="featured"
-            defaultChecked={defaultValues?.featured}
-            className="h-4 w-4 accent-[var(--color-brass)]"
+      <details className="glass rounded-2xl p-5 sm:p-6">
+        <summary className="cursor-pointer text-xl font-bold">For readers who know software (optional)</summary>
+        <div className="mt-5 grid gap-5">
+          <Field
+            name="technologies"
+            label="Built with"
+            placeholder="Next.js, PostgreSQL, Paystack"
+            hint="Put a comma between them."
+            value={project?.technologies?.join(", ")}
           />
-          Featured
-        </label>
-        <label className="flex items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            name="hidden"
-            defaultChecked={defaultValues?.hidden}
-            className="h-4 w-4 accent-[var(--color-brass)]"
+          <Field name="durationWeeks" label="How many weeks did it take?" value={project?.durationWeeks} />
+          <Field name="constraints" label="What did we have to work around?" long value={project?.constraints} />
+          <Field name="architecture" label="How is it put together?" long value={project?.architecture} />
+          <Field
+            name="keyEngineeringDecisions"
+            label="Which decisions mattered?"
+            long
+            value={project?.keyEngineeringDecisions}
           />
-          Hidden from public site
-        </label>
-        <label className="flex items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            name="nda"
-            defaultChecked={defaultValues?.nda}
-            className="h-4 w-4 accent-[var(--color-brass)]"
+          <Field name="security" label="How is it kept safe?" long value={project?.security} />
+          <Field name="performance" label="How is it kept fast?" long value={project?.performance} />
+          <Field
+            name="githubUrl"
+            label="Code on GitHub"
+            placeholder="github.com/name/project"
+            hint="Only you see this."
+            value={project?.githubUrl}
           />
-          Under NDA
-        </label>
-      </div>
-      <p className="text-[11px] text-[var(--color-slate)]">
-        Under NDA: the Live URL above is still saved here for your own reference, but the
-        public portfolio never shows it as a link, or at all — the rest of the case study
-        (problem, solution, results, gallery) still shows normally unless Hidden is also checked.
-      </p>
+        </div>
+      </details>
 
-      <SubmitButton isEdit={Boolean(defaultValues?.id)} />
-    </form>
+      {!project && (
+        <section className={card}>
+          <Tick name="show" on>
+            <span className="font-semibold">Put it on the website now</span>
+            <span className="block text-muted">Without the tick only you see it, until you are done.</span>
+          </Tick>
+        </section>
+      )}
+    </SavedForm>
   );
 }

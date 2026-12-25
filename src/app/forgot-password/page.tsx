@@ -1,26 +1,24 @@
 import type { Metadata } from "next";
-import Image from "next/image";
+import Link from "next/link";
+import { AccountShell } from "@/components/account-shell";
 import { ForgotPasswordForm } from "@/components/forgot-password-form";
+import { T } from "@/lib/i18n/language-context";
 
 export const metadata: Metadata = {
-  title: "Reset your password",
+  title: "Forgot your password?",
   robots: { index: false },
-  alternates: {
-    canonical: "/forgot-password",
-  },
+  alternates: { canonical: "/forgot-password" },
 };
 
 export default function ForgotPasswordPage() {
   return (
-    <div className="mx-auto flex min-h-[70vh] max-w-md flex-col justify-center px-6 py-24">
-      <Image src="/logo-mark.svg" alt="" width={48} height={48} className="mx-auto mb-6" />
-      <h1 className="mb-2 text-center font-[family-name:var(--font-display)] text-3xl font-medium tracking-tight">
-        Reset your password
-      </h1>
-      <p className="mb-8 text-center text-sm text-[var(--color-slate)]">
-        Enter the email on your account and we&apos;ll send a link to set a new password.
-      </p>
+    <AccountShell title="Forgot your password?" lead="Write the email on your account. We send you a link to choose a new one.">
       <ForgotPasswordForm />
-    </div>
+      <p className="mt-6 border-t border-line pt-5">
+        <Link href="/login" className="link">
+          <T>Back to sign in</T>
+        </Link>
+      </p>
+    </AccountShell>
   );
 }

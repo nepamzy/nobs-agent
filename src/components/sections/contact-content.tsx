@@ -1,119 +1,94 @@
 "use client";
 
-import { motion } from "framer-motion";
+import Link from "next/link";
+import { CalendarDays, Mail, Phone } from "lucide-react";
 import { ContactForm } from "@/components/contact-form";
-import { AuthGate } from "@/components/auth-gate";
-import { Mail, MapPin, Phone } from "lucide-react";
+import { WhatsAppLink } from "@/components/whatsapp-link";
+import { contactDetails } from "@/lib/contact-details";
 import { useLanguage } from "@/lib/i18n/language-context";
-import { PageHeader } from "@/components/page-header";
+
+const next = [
+  {
+    title: "A person replies",
+    text: "Within one business day. Not a machine, and not a price list.",
+  },
+  {
+    title: "We talk",
+    text: "A free call by video or phone, or we meet in person. You tell us how the business runs and what is giving you stress.",
+  },
+  {
+    title: "You get a price and a date",
+    text: "One fixed price and a timeline, in a written proposal. Nothing starts before you agree.",
+  },
+];
 
 export function ContactContent() {
-  const { t } = useLanguage();
-  const email = process.env.NEXT_PUBLIC_CONTACT_EMAIL || "hello@nobsagent.com";
-  const phone = process.env.NEXT_PUBLIC_CONTACT_PHONE || "Set NEXT_PUBLIC_CONTACT_PHONE in .env";
+  const { tx } = useLanguage();
+  const { email, phone, phoneHref } = contactDetails();
+  const way = "flex min-h-14 items-center gap-3.5 rounded-xl px-4 text-lg font-bold";
 
   return (
-    <div>
-      <PageHeader eyebrow={t("nav_contact")} title={t("contact_title")} />
-
-      <div className="mx-auto max-w-5xl px-6 pt-4 pb-24">
-      <div className="mt-16 grid gap-12 lg:grid-cols-5">
-        <div className="lg:col-span-2">
-          <div className="glass space-y-6 rounded-2xl p-6">
-            <div className="flex items-start gap-3">
-              <Mail size={18} className="mt-0.5 text-[var(--color-brass)]" />
-              <div>
-                <p className="text-sm font-medium">{t("contact_email_label")}</p>
-                <a
-                  href={`mailto:${email}`}
-                  className="text-sm text-[var(--color-slate)] hover:text-[var(--color-brass)]"
-                >
+    <>
+      <section className="on-blaze">
+        <div className="wrap grid gap-10 pt-[clamp(2.25rem,1.25rem+3.5vw,4.5rem)] pb-[clamp(3rem,2rem+4vw,6rem)] lg:grid-cols-[1fr_1.15fr] lg:gap-16">
+          <div>
+            <h1 className="display-lg">{tx("Talk to us")}</h1>
+            <p className="lead mt-5 max-w-[44ch]">
+              {tx("Use whichever is easiest for you. You don’t need an account to reach us.")}
+            </p>
+            <ul className="mt-8 grid max-w-md gap-2.5">
+              <li>
+                <WhatsAppLink
+                  className={`${way} bg-brand text-white dark:bg-action dark:text-on-action`}
+                  iconSize={24}
+                  message="Hello NOBS AGENT, I want to ask about a project."
+                />
+              </li>
+              {phone && (
+                <li>
+                  <a href={phoneHref} className={`${way} shadow-[inset_0_0_0_2px_var(--color-edge)]`}>
+                    <Phone size={22} aria-hidden="true" />
+                    <span>
+                      {tx("Call")} <span dir="ltr">{phone}</span>
+                    </span>
+                  </a>
+                </li>
+              )}
+              <li>
+                <a href={`mailto:${email}`} className={`${way} break-all shadow-[inset_0_0_0_2px_var(--color-edge)]`}>
+                  <Mail size={22} aria-hidden="true" className="shrink-0" />
                   {email}
                 </a>
-              </div>
-            </div>
-            <div className="flex items-start gap-3">
-              <Phone size={18} className="mt-0.5 text-[var(--color-brass)]" />
-              <div>
-                <p className="text-sm font-medium">{t("contact_phone_label")}</p>
-                <a
-                  href={`tel:${phone}`}
-                  className="text-sm text-[var(--color-slate)] hover:text-[var(--color-brass)]"
-                >
-                  {phone}
-                </a>
-              </div>
-            </div>
-            <div className="flex items-start gap-3">
-              <MapPin size={18} className="mt-0.5 text-[var(--color-brass)]" />
-              <div>
-                <p className="text-sm font-medium">{t("contact_based_label")}</p>
-                <p className="text-sm text-[var(--color-slate)]">{t("contact_based_value")}</p>
-              </div>
-            </div>
+              </li>
+              <li>
+                <Link href="/booking" className={`${way} shadow-[inset_0_0_0_2px_var(--color-edge)]`}>
+                  <CalendarDays size={22} aria-hidden="true" />
+                  {tx("Pick a time for a free call")}
+                </Link>
+              </li>
+            </ul>
+            <p className="mt-7 max-w-[44ch]">
+              {tx("Nobert is on WhatsApp from 4pm to 5am every day. We are in Kaduna, Nigeria, and work with clients anywhere.")}
+            </p>
           </div>
-          <p className="mt-10 text-sm text-[var(--color-slate)]">
-            {t("contact_prefer_call")}{" "}
-            <a href="/booking" className="text-[var(--color-brass)] underline underline-offset-4">
-              {t("contact_booking_link")}
-            </a>{" "}
-            {t("contact_pick_time")}
-          </p>
+          <ContactForm />
         </div>
+      </section>
 
-        <div className="lg:col-span-3">
-          <AuthGate>
-            <ContactForm />
-          </AuthGate>
-        </div>
-      </div>
-
-      <div className="mt-24 border-t border-[var(--color-line)] pt-16">
-        <h2 className="font-[family-name:var(--font-display)] text-2xl font-medium">
-          What happens after you reach out
-        </h2>
-        <div className="mt-8 grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
-          {[
-            {
-              step: "01",
-              title: "Discovery Call",
-              desc: "A short conversation about what you're trying to build and why.",
-            },
-            {
-              step: "02",
-              title: "Technical Scope",
-              desc: "The problem gets mapped to an actual architecture, not a guess.",
-            },
-            {
-              step: "03",
-              title: "Proposal",
-              desc: "A clear timeline and price, no ambiguity before work starts.",
-            },
-            {
-              step: "04",
-              title: "Build Begins",
-              desc: "Work starts once the proposal is agreed, with regular updates.",
-            },
-          ].map((s, i) => (
-            <motion.div
-              key={s.step}
-              initial={{ opacity: 0, y: 14 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, margin: "-80px" }}
-              transition={{ duration: 0.5, delay: i * 0.08 }}
-            >
-              <p className="font-[family-name:var(--font-mono)] text-xs text-[var(--color-brass)]">
-                {s.step}
-              </p>
-              <h3 className="mt-2 font-[family-name:var(--font-display)] text-base font-medium">
-                {s.title}
-              </h3>
-              <p className="mt-1.5 text-sm text-[var(--color-slate)]">{s.desc}</p>
-            </motion.div>
+      <section className="wrap section">
+        <h2 className="display-md">{tx("What happens next")}</h2>
+        <ol className="mt-9 grid gap-x-10 gap-y-8 md:grid-cols-3">
+          {next.map((step, i) => (
+            <li key={step.title} className="border-t-2 border-fg pt-4">
+              <span aria-hidden="true" className="font-display text-[2.75rem] leading-none">
+                {i + 1}
+              </span>
+              <h3 className="mt-3 text-xl font-bold">{tx(step.title)}</h3>
+              <p className="mt-2 text-muted">{tx(step.text)}</p>
+            </li>
           ))}
-        </div>
-      </div>
-      </div>
-    </div>
+        </ol>
+      </section>
+    </>
   );
 }

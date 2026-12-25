@@ -1,85 +1,69 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
-import { Loader2, CheckCircle2 } from "lucide-react";
+import Link from "next/link";
 import { completePasswordReset } from "@/app/forgot-password/actions";
+import { PasswordInput } from "@/components/password-input";
+import { useLanguage } from "@/lib/i18n/language-context";
 
 export function ResetPasswordForm({ token }: { token: string }) {
-  const router = useRouter();
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState(false);
+  const { tx } = useLanguage();
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
+  const [problem, setProblem] = useState<{ text: string; newLink?: boolean } | null>(null);
 
-  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    setLoading(true);
-    setError(null);
-
-    const formData = new FormData(e.currentTarget);
-    formData.set("token", token);
-
-    const result = await completePasswordReset(formData);
-    setLoading(false);
-
-    if (!result.ok) {
-      setError(result.error);
-      return;
-    }
-    setSuccess(true);
-    setTimeout(() => router.push("/login"), 2000);
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    data.set("token", token);
+    setBusy(true);
+    setProblem(null);
+    const result = await completePasswordReset(data).catch(
+      () => ({ ok: false, error: "No connection. Check your internet and try again." }) as const,
+    );
+    setBusy(false);
+    if (result.ok) setDone(true);
+    else setProblem({ text: result.error, newLink: "expired" in result && result.expired });
   }
 
-  if (success) {
+  if (done) {
     return (
-      <div className="glass flex flex-col items-center gap-3 rounded-2xl p-8 text-center">
-        <CheckCircle2 className="text-emerald-400" size={28} />
-        <p className="font-[family-name:var(--font-display)] text-lg font-medium">
-          Password updated.
-        </p>
-        <p className="text-sm text-[var(--color-slate)]">Taking you to sign in now.</p>
+      <div role="status">
+        <p className="text-2xl font-bold">{tx("Your new password is saved")}</p>
+        <Link href="/login" className="btn btn-action mt-6">
+          {tx("Sign in")}
+        </Link>
       </div>
     );
   }
 
   return (
-    <form onSubmit={handleSubmit} className="glass space-y-5 rounded-2xl p-8">
+    <form onSubmit={submit} className="grid gap-5">
       <div>
-        <label htmlFor="reset-password-new" className="mb-1.5 block text-xs font-medium text-[var(--color-slate)]">
-          New password
+        <label htmlFor="reset-password-new" className="field-label">
+          {tx("New password")}
         </label>
-        <input
-          id="reset-password-new"
-          name="newPassword"
-          type="password"
-          required
-          minLength={8}
-          className="w-full rounded-lg border border-white/10 bg-white/5 px-4 py-3 text-sm outline-none transition focus:border-[var(--color-brass)]"
-        />
+        <PasswordInput id="reset-password-new" name="newPassword" required minLength={8} autoComplete="new-password" />
+        <p className="mt-1.5 text-muted">{tx("At least 8 characters.")}</p>
       </div>
       <div>
-        <label htmlFor="reset-password-confirm" className="mb-1.5 block text-xs font-medium text-[var(--color-slate)]">
-          Confirm new password
+        <label htmlFor="reset-password-confirm" className="field-label">
+          {tx("Write it once more")}
         </label>
-        <input
-          id="reset-password-confirm"
-          name="confirmPassword"
-          type="password"
-          required
-          minLength={8}
-          className="w-full rounded-lg border border-white/10 bg-white/5 px-4 py-3 text-sm outline-none transition focus:border-[var(--color-brass)]"
-        />
+        <PasswordInput id="reset-password-confirm" name="confirmPassword" required minLength={8} autoComplete="new-password" />
       </div>
-
-      {error && <p className="text-sm text-red-400">{error}</p>}
-
-      <button
-        type="submit"
-        disabled={loading}
-        className="flex w-full items-center justify-center gap-2 rounded-full bg-[var(--color-brass)] px-6 py-3 text-sm font-medium text-[var(--color-ink)] transition hover:opacity-90 disabled:opacity-60"
-      >
-        {loading && <Loader2 size={16} className="animate-spin" />}
-        {loading ? "Updating" : "Set new password"}
+      {problem && (
+        <p role="alert" className="font-semibold text-bad">
+          {tx(problem.text)}{" "}
+          {problem.newLink && (
+            <Link href="/forgot-password" className="link">
+              {tx("Get a new link")}
+            </Link>
+          )}
+        </p>
+      )}
+      <button type="submit" disabled={busy} className="btn btn-action">
+        {busy ? tx("Saving") : tx("Save new password")}
       </button>
     </form>
   );

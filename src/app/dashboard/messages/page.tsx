@@ -1,160 +1,81 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+import { ChevronRight } from "lucide-react";
 import { auth } from "@/auth";
+import { Conversation } from "@/components/conversation";
+import { MessageForm } from "@/components/message-form";
+import { MessageTicks } from "@/components/message-ticks";
+import { T } from "@/lib/i18n/language-context";
+import { markDeliveredForViewer, markThreadReadForClient } from "@/lib/messaging";
 import { prisma } from "@/lib/prisma";
 import { sendDirectMessage } from "./direct-actions";
-import { MessageAttachmentInput } from "@/components/message-attachment-input";
-import { MessageAttachment } from "@/components/message-attachment";
-import { markDeliveredForViewer, markThreadReadForClient } from "@/lib/messaging";
-import { MessageTicks } from "@/components/message-ticks";
-import { MessageSquare, ArrowUpRight } from "lucide-react";
 
-async function getDirectThread(userId: string) {
-  try {
-    const messages = await prisma.message.findMany({
-      where: {
-        projectId: null,
-        OR: [{ senderId: userId, recipientId: null }, { recipientId: userId }],
-      },
-      orderBy: { createdAt: "asc" },
-      include: { sender: true },
-    });
-    return { messages, connected: true };
-  } catch {
-    return { messages: [], connected: false };
-  }
-}
-
-async function getProjectsWithMessageCounts(userId: string) {
-  try {
-    const projects = await prisma.project.findMany({
-      where: { clientUserId: userId },
-      include: {
-        messages: { orderBy: { createdAt: "desc" }, take: 1 },
-        _count: { select: { messages: true } },
-      },
-      orderBy: { updatedAt: "desc" },
-    });
-    return projects;
-  } catch {
-    return [];
-  }
-}
+export const metadata: Metadata = { title: "Messages" };
 
 export default async function MessagesPage() {
   const session = await auth();
-  const userId = session!.user.id;
+  const { id: userId, role } = session!.user;
 
   await markDeliveredForViewer(userId);
   await markThreadReadForClient(userId);
 
-  const { messages, connected } = await getDirectThread(userId);
-  const projects = await getProjectsWithMessageCounts(userId);
+  const [messages, projects] = await Promise.all([
+    prisma.message.findMany({
+      where: { projectId: null, OR: [{ senderId: userId, recipientId: null }, { recipientId: userId }] },
+      orderBy: { createdAt: "asc" },
+    }),
+    prisma.project.findMany({
+      where: { clientUserId: userId },
+      select: { id: true, title: true, messages: { orderBy: { createdAt: "desc" }, take: 1, select: { body: true } } },
+      orderBy: { updatedAt: "desc" },
+    }),
+  ]);
 
   return (
-    <div>
-      <h1 className="font-[family-name:var(--font-display)] text-2xl font-medium">
-        Messages
+    <div className="grid gap-8">
+      <h1 className="display-md">
+        <T>Messages</T>
       </h1>
 
-      <div className="glass mt-4 rounded-2xl p-6">
-        <h2 className="mb-4 font-[family-name:var(--font-display)] text-lg font-medium">
-          Direct message with NOBS AGENT
-        </h2>
-
-        {!connected && (
-          <p className="text-sm text-[var(--color-slate)]">Not connected to a database yet.</p>
-        )}
-
-        {connected && (
-          <>
-            <div className="max-h-96 space-y-3 overflow-y-auto pr-1">
-              {messages.length === 0 && (
-                <p className="text-sm text-[var(--color-slate)]">
-                  No messages yet, say hello.
-                </p>
-              )}
-              {messages.map((m) => {
-                const isMine = m.senderId === userId;
-                return (
-                  <div
-                    key={m.id}
-                    className={`max-w-[85%] rounded-lg p-3 text-sm ${
-                      isMine
-                        ? "ml-auto border border-[var(--color-brass)]/30 bg-[var(--color-brass)]/10"
-                        : "bg-white/5"
-                    }`}
-                  >
-                    <p>{m.body}</p>
-                    {m.attachmentUrl && m.attachmentName && (
-                      <MessageAttachment url={m.attachmentUrl} name={m.attachmentName} />
-                    )}
-                    <div className="mt-1 flex items-center justify-end gap-1.5 text-[10px] text-[var(--color-slate)]">
-                      <span>{new Date(m.createdAt).toLocaleString()}</span>
-                      {isMine && <MessageTicks deliveredAt={m.deliveredAt} readAt={m.readAt} />}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            <form action={sendDirectMessage} className="mt-4">
-              <MessageAttachmentInput />
-              <div className="flex gap-2">
-                <input
-                  name="body"
-                  placeholder="Message the studio..."
-                  className="flex-1 rounded-lg border border-white/10 bg-white/5 px-4 py-2.5 text-sm outline-none transition focus:border-[var(--color-brass)]"
-                />
-                <button
-                  type="submit"
-                  className="rounded-lg bg-[var(--color-brass)] px-4 py-2.5 text-sm font-medium text-[var(--color-ink)] transition hover:opacity-90"
-                >
-                Send
-              </button>
-              </div>
-            </form>
-          </>
-        )}
-      </div>
+      <section className="glass rounded-2xl p-5 sm:p-6">
+        <Conversation
+          empty="Write to us here about anything. We answer within one business day."
+          lines={messages.map((message) => {
+            const mine = message.senderId === userId;
+            return {
+              ...message,
+              mine,
+              who: "NOBS AGENT",
+              at: message.createdAt,
+              ticks: mine && <MessageTicks deliveredAt={message.deliveredAt} readAt={message.readAt} />,
+            };
+          })}
+        />
+        {/* Staff looking at this page have the inbox in the admin for this. */}
+        {role === "CLIENT" && <MessageForm action={sendDirectMessage} />}
+      </section>
 
       {projects.length > 0 && (
-        <div className="mt-8">
-          <h2 className="mb-3 font-[family-name:var(--font-mono)] text-xs uppercase tracking-wider text-[var(--color-brass)]">
-            Project conversations
+        <section>
+          <h2 className="mb-3 text-xl font-bold">
+            <T>Messages about a project</T>
           </h2>
-          <div className="space-y-2">
-            {projects.map(
-              (p: {
-                id: string;
-                title: string;
-                _count: { messages: number };
-                messages: { body: string }[];
-              }) => (
-                <Link
-                  key={p.id}
-                  href={`/dashboard/projects/${p.id}`}
-                  className="glass group flex items-center justify-between gap-4 rounded-xl p-5 transition hover:border-[var(--color-brass)]/50"
-                >
-                  <div className="flex items-center gap-3">
-                    <MessageSquare size={18} className="shrink-0 text-[var(--color-brass)]" />
-                    <div>
-                      <p className="font-medium">{p.title}</p>
-                      <p className="text-xs text-[var(--color-slate)]">
-                        {p._count.messages === 0
-                          ? "No messages yet"
-                          : p.messages[0]?.body.slice(0, 60) + (p.messages[0]?.body.length > 60 ? "..." : "")}
-                      </p>
-                    </div>
-                  </div>
-                  <ArrowUpRight
-                    size={16}
-                    className="shrink-0 text-[var(--color-slate)] transition group-hover:translate-x-1 group-hover:-translate-y-1 group-hover:text-[var(--color-brass)]"
-                  />
+          <ul className="glass divide-y divide-line rounded-2xl">
+            {projects.map((project) => (
+              <li key={project.id}>
+                <Link href={`/dashboard/projects/${project.id}`} className="flex items-center gap-4 p-5 hover:underline sm:px-6">
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-bold">{project.title}</span>
+                    <span className="block truncate text-muted">
+                      {project.messages[0]?.body ?? <T>Nothing written yet</T>}
+                    </span>
+                  </span>
+                  <ChevronRight size={22} aria-hidden="true" className="shrink-0 text-muted rtl:rotate-180" />
                 </Link>
-              )
-            )}
-          </div>
-        </div>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
     </div>
   );

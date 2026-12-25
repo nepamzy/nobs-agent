@@ -1,23 +1,17 @@
-import type { Metadata } from "next";
+import { readOr } from "@/lib/data/read";
+import { pageMeta } from "@/lib/page-meta";
 import { prisma } from "@/lib/prisma";
 import { getServerLanguage, translateFields } from "@/lib/translate-content";
 import { CareersContent } from "@/components/sections/careers-content";
 
-export const metadata: Metadata = {
+export const metadata = pageMeta({
   title: "Careers",
-  description: "Open roles at NOBS AGENT.",
-  alternates: {
-    canonical: "/careers",
-  },
-};
+  description: "Open roles at NOBS AGENT, and a way to leave your details for the next one.",
+  path: "/careers",
+});
 
-async function getOpenRoles() {
-  try {
-    return await prisma.job.findMany({ where: { active: true }, orderBy: { createdAt: "desc" } });
-  } catch {
-    return [];
-  }
-}
+const getOpenRoles = () =>
+  readOr([], () => prisma.job.findMany({ where: { active: true }, orderBy: { createdAt: "desc" } }));
 
 export default async function CareersPage() {
   const roles = await getOpenRoles();

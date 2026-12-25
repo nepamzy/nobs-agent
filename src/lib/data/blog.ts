@@ -1,6 +1,7 @@
-// Reads from the database (`BlogPost` model) with a graceful fallback to
-// sample posts, see the note in projects.ts for why.
+// Blog posts, from the database (written in /admin/blog). Until one is
+// published there, the articles in this file are shown.
 
+import { readOr } from "@/lib/data/read";
 import { prisma } from "@/lib/prisma";
 
 export type PostType = "article" | "build_log";
@@ -216,13 +217,12 @@ function toIsoDate(d: Date) {
   return d.toISOString().slice(0, 10);
 }
 
-async function fetchFromDb(): Promise<BlogPost[] | null> {
-  try {
+export async function getBlogPosts(): Promise<BlogPost[]> {
+  const posts = await readOr<BlogPost[]>([], async () => {
     const rows = await prisma.blogPost.findMany({
       where: { published: true },
       orderBy: { publishedAt: "desc" },
     });
-    if (rows.length === 0) return null;
     return rows.map((r) => ({
       slug: r.slug,
       title: r.title,
@@ -232,22 +232,16 @@ async function fetchFromDb(): Promise<BlogPost[] | null> {
       postType: r.postType === "BUILD_LOG" ? "build_log" : "article",
       publishedAt: toIsoDate(r.publishedAt ?? r.createdAt),
     }));
-  } catch {
-    return null;
-  }
-}
-
-export async function getBlogPosts() {
-  const posts = (await fetchFromDb()) ?? fallbackPosts;
-  return [...posts].sort((a, b) => (a.publishedAt < b.publishedAt ? 1 : -1));
+  });
+  return [...(posts.length > 0 ? posts : fallbackPosts)].sort((a, b) => (a.publishedAt < b.publishedAt ? 1 : -1));
 }
 
 export async function getBlogPostBySlug(slug: string) {
-  const posts = (await fetchFromDb()) ?? fallbackPosts;
+  const posts = await getBlogPosts();
   return posts.find((p) => p.slug === slug) ?? null;
 }
 
 export async function getAllBlogSlugs() {
-  const posts = (await fetchFromDb()) ?? fallbackPosts;
+  const posts = await getBlogPosts();
   return posts.map((p) => p.slug);
 }

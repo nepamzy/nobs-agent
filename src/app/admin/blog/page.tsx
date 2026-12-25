@@ -1,113 +1,73 @@
+import type { Metadata } from "next";
 import Link from "next/link";
-import { prisma } from "@/lib/prisma";
-import { deletePost, togglePublished, importFallbackPosts } from "./actions";
+import { ChevronRight, Plus } from "lucide-react";
 import { ConfirmSubmit } from "@/components/admin/confirm-submit";
-import { Plus, Eye, EyeOff, Trash2, Pencil, Download } from "lucide-react";
+import { fallbackPosts } from "@/lib/data/blog";
+import { shortDate } from "@/lib/dates";
+import { prisma } from "@/lib/prisma";
+import { importFallbackPosts, togglePublished } from "./actions";
 
-type BlogPostRow = Awaited<ReturnType<typeof prisma.blogPost.findMany>>[number];
-
-async function getPosts() {
-  try {
-    const rows = await prisma.blogPost.findMany({ orderBy: { createdAt: "desc" } });
-    return { rows, connected: true };
-  } catch {
-    return { rows: [] as BlogPostRow[], connected: false };
-  }
-}
+export const metadata: Metadata = { title: "Blog" };
 
 export default async function AdminBlogPage() {
-  const { rows, connected } = await getPosts();
+  const posts = await prisma.blogPost.findMany({
+    orderBy: { createdAt: "desc" },
+    select: { id: true, title: true, published: true, publishedAt: true },
+  });
 
   return (
-    <div>
-      <div className="flex items-center justify-between">
-        <h1 className="font-[family-name:var(--font-display)] text-2xl font-medium">Blog</h1>
-        <Link
-          href="/admin/blog/new"
-          className="inline-flex items-center gap-1.5 rounded-full bg-[var(--color-brass)] px-4 py-2 text-sm font-medium text-[var(--color-ink)] transition hover:opacity-90"
-        >
-          <Plus size={15} /> New post
+    <div className="grid max-w-3xl gap-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="display-md">Blog</h1>
+        <Link href="/admin/blog/new" className="btn btn-action btn-sm">
+          <Plus size={18} aria-hidden="true" />
+          Write a post
         </Link>
       </div>
 
-      {!connected && (
-        <div className="glass mt-6 rounded-xl p-4 text-sm text-[var(--color-slate)]">
-          Not connected to a database yet, posts created here will appear once{" "}
-          <code className="rounded bg-white/10 px-1.5 py-0.5">DATABASE_URL</code> is live.
-        </div>
-      )}
-
-      {connected && rows.length === 0 && (
-        <div className="glass mt-8 rounded-xl p-5 text-sm text-[var(--color-slate)]">
+      {posts.length === 0 ? (
+        <div className="glass rounded-2xl p-5 text-muted sm:p-6">
           <p>
-            No real posts yet — what&apos;s showing on the public /blog page right now are 14
-            built-in sample articles, used only as a placeholder while this table is empty.
+            You have no posts of your own yet. Until you publish one, the blog shows {fallbackPosts.length} articles that
+            came with the website.
           </p>
           <form action={importFallbackPosts} className="mt-3">
             <ConfirmSubmit
-              message="Import the 14 sample articles as real, editable posts? This adds them to the database as published — you can edit or delete any of them afterward."
-              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-line)] px-4 py-2 text-xs font-medium transition hover:border-[var(--color-brass)]"
+              message={`Copy the ${fallbackPosts.length} articles into your posts? They stay public, and you can then edit or delete each one.`}
+              className="btn btn-line btn-sm"
             >
-              <Download size={13} /> Import the 14 sample articles as real posts
+              Copy the {fallbackPosts.length} articles so I can edit them
             </ConfirmSubmit>
           </form>
         </div>
-      )}
-
-      <div className="mt-6 space-y-3">
-        {rows.map((row) => (
-          <div key={row.id} className="glass flex flex-wrap items-center justify-between gap-3 rounded-xl p-5">
-            <div>
-              <p className="font-medium">
-                {row.title}
-                <span
-                  className={`ml-2 rounded-full border px-2 py-0.5 text-[10px] uppercase tracking-wider ${
-                    row.published
-                      ? "border-emerald-500/50 text-emerald-400"
-                      : "border-[var(--color-line)] text-[var(--color-slate)]"
-                  }`}
-                >
-                  {row.published ? "Published" : "Draft"}
+      ) : (
+        <ul className="glass divide-y divide-line rounded-2xl">
+          {posts.map((post) => (
+            <li key={post.id} className="flex items-center gap-4 pe-4 sm:pe-6">
+              <Link href={`/admin/blog/${post.id}/edit`} className="group flex min-w-0 flex-1 items-center gap-4 py-4 ps-5 sm:ps-6">
+                <span className="min-w-0 flex-1">
+                  <span className="block font-bold group-hover:underline">{post.title}</span>
+                  <span className="block text-muted">
+                    {post.published
+                      ? `On the website${post.publishedAt ? ` since ${shortDate(post.publishedAt)}` : ""}`
+                      : "Draft, only you see it"}
+                  </span>
                 </span>
-              </p>
-              <p className="text-xs text-[var(--color-slate)]">
-                {row.category ?? "Uncategorized"} · /blog/{row.slug}
-              </p>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <form action={togglePublished}>
-                <input type="hidden" name="id" value={row.id} />
-                <input type="hidden" name="published" value={String(row.published)} />
-                <button
-                  type="submit"
-                  title={row.published ? "Unpublish" : "Publish"}
-                  className="rounded-lg border border-[var(--color-line)] p-2 transition hover:border-[var(--color-brass)]"
-                >
-                  {row.published ? <EyeOff size={14} /> : <Eye size={14} />}
-                </button>
-              </form>
-              <Link
-                href={`/admin/blog/${row.id}/edit`}
-                className="rounded-lg border border-[var(--color-line)] p-2 transition hover:border-[var(--color-brass)]"
-                title="Edit"
-              >
-                <Pencil size={14} />
+                <ChevronRight size={22} aria-hidden="true" className="shrink-0 text-muted" />
               </Link>
-              <form action={deletePost}>
-                <input type="hidden" name="id" value={row.id} />
-                <ConfirmSubmit
-                  message={`Delete "${row.title}"? This can't be undone.`}
-                  title="Delete"
-                  className="rounded-lg border border-[var(--color-line)] p-2 transition hover:border-red-500/50 hover:text-red-400"
-                >
-                  <Trash2 size={14} />
-                </ConfirmSubmit>
-              </form>
-            </div>
-          </div>
-        ))}
-      </div>
+              {!post.published && (
+                <form action={togglePublished}>
+                  <input type="hidden" name="id" value={post.id} />
+                  <input type="hidden" name="published" value="false" />
+                  <button type="submit" className="btn btn-line btn-sm">
+                    Publish
+                  </button>
+                </form>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

@@ -1,26 +1,23 @@
 "use client";
 
-import { signOut } from "next-auth/react";
 import { LogOut } from "lucide-react";
+import { signOut } from "next-auth/react";
+import { useLanguage } from "@/lib/i18n/language-context";
 
 export function SignOutButton() {
-  async function handleSignOut() {
-    // redirect: false, then a real window.location change, not next-auth's
-    // own redirect, this guarantees a genuine full page load afterward.
-    // A soft client-side navigation can occasionally show a cached
-    // authenticated page for a flash before catching up to the cleared
-    // session, this route can't do that, the browser asks the server for
-    // everything fresh.
+  const { tx } = useLanguage();
+
+  async function leave() {
     await signOut({ redirect: false });
-    window.location.href = "/";
+    // A full page load, so no page of the account stays in the browser's memory.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+    window.location.assign("/");
   }
 
   return (
-    <button
-      onClick={handleSignOut}
-      className="flex items-center gap-2 text-sm text-[var(--color-slate)] transition hover:text-[var(--color-brass)]"
-    >
-      <LogOut size={15} /> Sign out
+    <button type="button" onClick={leave} className="tool">
+      <LogOut size={18} aria-hidden="true" />
+      {tx("Sign out")}
     </button>
   );
 }

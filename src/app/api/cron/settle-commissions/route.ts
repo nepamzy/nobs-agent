@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { sendBrevoEmail } from "@/lib/brevo";
-import { buildCommissionEarnedHtml, buildOverrideCommissionEarnedHtml } from "@/lib/partner-email";
+import { commissionEarned, overrideEarned } from "@/lib/partner-email";
 
 // Vercel Cron calls this on a schedule (see vercel.json) with
 // `Authorization: Bearer ${CRON_SECRET}` automatically attached once
@@ -51,16 +51,15 @@ export async function GET(req: NextRequest) {
         await prisma.notification.create({
           data: {
             userId: recipient.userId,
-            title: "You earned an override commission",
-            body: `You earned ₦${(commission.amount / 100).toLocaleString("en-NG")} from ${commission.referral.partner.user.name}'s referral.`,
+            title: `You earned ₦${(commission.amount / 100).toLocaleString("en-NG")}`,
+            body: `${commission.referral.partner.user.name}, the partner you brought in, sent a client who paid.`,
             link: "/partner",
           },
         });
         if (recipient.user.emailNotifications && process.env.BREVO_API_KEY) {
           await sendBrevoEmail({
             to: [{ email: recipient.user.email, name: recipient.user.name }],
-            subject: "You earned an override commission",
-            htmlContent: buildOverrideCommissionEarnedHtml({
+            ...overrideEarned({
               partnerName: recipient.user.name,
               recruitName: commission.referral.partner.user.name,
               clientName,
@@ -93,8 +92,8 @@ export async function GET(req: NextRequest) {
       await prisma.notification.create({
         data: {
           userId: recipient.userId,
-          title: "You earned a referral commission",
-          body: `You earned ₦${(totalAmount / 100).toLocaleString("en-NG")} in commission — sent straight to your account.`,
+          title: `You earned ₦${(totalAmount / 100).toLocaleString("en-NG")}`,
+          body: `${clientName} paid. Your commission is on its way to your bank account.`,
           link: "/partner",
         },
       });
@@ -102,8 +101,7 @@ export async function GET(req: NextRequest) {
       if (recipient.user.emailNotifications && process.env.BREVO_API_KEY) {
         await sendBrevoEmail({
           to: [{ email: recipient.user.email, name: recipient.user.name }],
-          subject: "You earned a referral commission",
-          htmlContent: buildCommissionEarnedHtml({
+          ...commissionEarned({
             partnerName: recipient.user.name,
             clientName,
             amount: totalAmount,

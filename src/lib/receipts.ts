@@ -7,8 +7,7 @@ import { fromMinorUnits } from "@/lib/booking-currencies";
 
 export const TOKEN_PATTERN = /^[a-f0-9]{64}$/;
 
-export const receiptCode = (n: number) => `RCT-${String(n).padStart(6, "0")}`;
-export const invoiceCode = (n: number) => `INV-${String(n).padStart(6, "0")}`;
+export { invoiceCode, paymentMethodLabel, receiptCode } from "@/lib/receipt-labels";
 
 export const receiptUrl = (token: string) => `${getSiteUrl()}/receipt/${token}`;
 export const invoiceUrl = (token: string) => `${getSiteUrl()}/invoice/${token}`;
@@ -19,13 +18,6 @@ export const invoiceUrl = (token: string) => `${getSiteUrl()}/invoice/${token}`;
 export function money(minor: number, currency: string): string {
   const major = fromMinorUnits(minor, currency);
   return `${currency} ${major.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-}
-
-export function paymentMethodLabel(provider: string): string {
-  if (provider === "paystack") return "Card / bank via Paystack";
-  if (provider === "flutterwave") return "Flutterwave";
-  if (provider === "manual") return "Confirmed by NOBS AGENT";
-  return provider;
 }
 
 export function qrPng(url: string, width = 360): Promise<Buffer> {

@@ -1,89 +1,93 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
-import { getAllBlogSlugs, getBlogPostBySlug } from "@/lib/data/blog";
+import { JsonLd } from "@/components/json-ld";
+import { PageHeader } from "@/components/page-header";
+import { When } from "@/components/when";
+import { getAllBlogSlugs, getBlogPostBySlug, getBlogPosts } from "@/lib/data/blog";
+import { getSiteUrl } from "@/lib/env";
+import { T } from "@/lib/i18n/language-context";
+import { pageMeta } from "@/lib/page-meta";
 import { getServerLanguage, translateFields, translateList } from "@/lib/translate-content";
-import { Breadcrumbs } from "@/components/breadcrumbs";
+
+type Params = { params: Promise<{ slug: string }> };
 
 export async function generateStaticParams() {
   const slugs = await getAllBlogSlugs();
   return slugs.map((slug) => ({ slug }));
 }
 
-export async function generateMetadata({
-  params,
-}: {
-  params: Promise<{ slug: string }>;
-}): Promise<Metadata> {
+export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { slug } = await params;
   const post = await getBlogPostBySlug(slug);
   if (!post) return {};
-  return {
-    title: post.title,
-    description: post.excerpt,
-    alternates: {
-      canonical: `/blog/${slug}`,
-    },
-  };
+  const meta = pageMeta({ title: post.title, description: post.excerpt, path: `/blog/${slug}`, picture: null });
+  return { ...meta, openGraph: { ...meta.openGraph, type: "article", publishedTime: post.publishedAt } };
 }
 
-function formatDate(iso: string) {
-  return new Date(iso).toLocaleDateString("en-US", {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-  });
-}
-
-export default async function BlogPostPage({
-  params,
-}: {
-  params: Promise<{ slug: string }>;
-}) {
+export default async function BlogPostPage({ params }: Params) {
   const { slug } = await params;
   const post = await getBlogPostBySlug(slug);
   if (!post) notFound();
 
-  const language = await getServerLanguage();
-  const { title } = await translateFields({ title: post.title }, language);
+  const [language, posts] = await Promise.all([getServerLanguage(), getBlogPosts()]);
+  const { title, excerpt } = await translateFields({ title: post.title, excerpt: post.excerpt }, language);
   const content = await translateList(post.content, language);
+  const others = posts.filter((p) => p.slug !== slug);
+  const more = [...others.filter((p) => p.category === post.category), ...others.filter((p) => p.category !== post.category)].slice(0, 3);
 
   return (
-    <div className="mx-auto max-w-2xl px-6 py-24">
-      <Breadcrumbs
-        items={[
-          { label: "Home", href: "/" },
-          { label: "Blog", href: "/blog" },
-          { label: title },
-        ]}
+    <>
+      <JsonLd
+        data={{
+          "@context": "https://schema.org",
+          "@type": "BlogPosting",
+          headline: post.title,
+          description: post.excerpt,
+          datePublished: post.publishedAt,
+          url: `${getSiteUrl()}/blog/${slug}`,
+          author: { "@type": "Organization", name: "NOBS AGENT" },
+          publisher: { "@type": "Organization", name: "NOBS AGENT" },
+        }}
       />
-      <Link
-        href="/blog"
-        className="inline-flex items-center gap-1.5 text-sm text-[var(--color-slate)] hover:text-[var(--color-brass)]"
-      >
-        <ArrowLeft size={15} /> Back to blog
-      </Link>
-
-      <p className="mt-8 flex items-center gap-2 font-[family-name:var(--font-mono)] text-xs uppercase tracking-wider text-[var(--color-brass)]">
-        {post.postType === "build_log" && (
-          <span className="rounded-full border border-[var(--color-brass)]/50 px-2 py-0.5">
-            Build Log
-          </span>
-        )}
-        {post.category} · {formatDate(post.publishedAt)}
-      </p>
-      <h1 className="mt-3 font-[family-name:var(--font-display)] text-3xl font-medium tracking-tight sm:text-4xl">
-        {title}
-      </h1>
-
-      <div className="mt-8 space-y-5 text-[var(--color-slate)]">
-        {content.map((para, i) => (
-          <p key={i} className="leading-relaxed">
-            {para}
+      <article>
+        <PageHeader
+          title={title}
+          lead={excerpt}
+          crumbs={[{ label: "Home", href: "/" }, { label: "Blog", href: "/blog" }, { label: title }]}
+        >
+          <p className="text-muted">
+            <time dateTime={post.publishedAt}><When at={post.publishedAt} as="long day" /></time>
           </p>
-        ))}
-      </div>
-    </div>
+        </PageHeader>
+        <div className="wrap section">
+          <div className="max-w-[66ch] space-y-6 text-xl leading-relaxed">
+            {content.map((paragraph, i) => (
+              <p key={i}>{paragraph}</p>
+            ))}
+          </div>
+        </div>
+      </article>
+
+      {more.length > 0 && (
+        <section className="bg-tint">
+          <div className="wrap section">
+            <h2 className="display-md">
+              <T>Read next</T>
+            </h2>
+            <ul className="mt-8 grid gap-x-10 gap-y-7 md:grid-cols-3">
+              {more.map((p) => (
+                <li key={p.slug} className="border-t-2 border-fg pt-4">
+                  <Link href={`/blog/${p.slug}`} className="text-xl leading-snug font-bold hover:underline">
+                    {p.title}
+                  </Link>
+                  <p className="mt-2 text-muted">{p.excerpt}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+      )}
+    </>
   );
 }

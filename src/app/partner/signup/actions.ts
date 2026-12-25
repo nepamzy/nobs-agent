@@ -4,7 +4,7 @@ import { notifyFlowmint } from "@/lib/flowmint";
 import { z } from "zod";
 import bcrypt from "bcryptjs";
 import { sendBrevoEmail } from "@/lib/brevo";
-import { buildWaitlistJoinedHtml } from "@/lib/partner-email";
+import { waitlistJoined } from "@/lib/partner-email";
 import { getSiteUrl } from "@/lib/env";
 import { sendPartnerWelcomeEmail } from "@/lib/send-partner-welcome-email";
 import { attemptPartnerSignupOrWaitlist } from "@/lib/referral-partner-waitlist";
@@ -57,8 +57,7 @@ export async function createReferralPartnerAccount(formData: FormData): Promise<
       if (outcome.kind === "waitlisted" && process.env.BREVO_API_KEY) {
         await sendBrevoEmail({
           to: [{ email: outcome.email, name: outcome.name }],
-          subject: "You're on the NOBS Agent referral partner waitlist",
-          htmlContent: buildWaitlistJoinedHtml({ name: outcome.name, position: outcome.position, statusUrl }),
+          ...waitlistJoined({ name: outcome.name, position: outcome.position, statusUrl }),
         }).catch((err) => console.error("[partner signup] waitlist email failed", err));
       }
       notifyFlowmint("partner_waitlisted", { name: outcome.name, email: outcome.email, position: outcome.position });

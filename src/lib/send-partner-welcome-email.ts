@@ -1,7 +1,7 @@
 import { sendBrevoEmail } from "@/lib/brevo";
-import { buildPartnerWelcomeHtml, buildPartnerOnboardingChecklistHtml } from "@/lib/partner-email";
+import { siteBase } from "@/lib/email-layout";
+import { partnerChecklist, partnerWelcome } from "@/lib/partner-email";
 import { generateReferralAgreementPdf } from "@/lib/referral-agreement-pdf";
-import { getSiteUrl } from "@/lib/env";
 
 // Shared by normal signup (src/app/partner/signup/actions.ts) and waitlist
 // promotion (src/app/admin/partners/actions.ts) — same welcome email, same
@@ -30,11 +30,10 @@ export async function sendPartnerWelcomeEmail(params: {
 
   await sendBrevoEmail({
     to: [{ email: params.email, name: params.name }],
-    subject: "Welcome to NOBS Agent",
-    htmlContent: buildPartnerWelcomeHtml({
+    ...partnerWelcome({
       partnerName: params.name,
       referralCode: params.referralCode,
-      referralLink: `${getSiteUrl()}/signup?ref=${params.referralCode}`,
+      referralLink: `${siteBase()}/signup?ref=${params.referralCode}`,
       fromWaitlist: params.fromWaitlist,
     }),
     attachment: [{ name: "NOBS-Agent-Referral-Partner-Agreement.pdf", content: pdfBase64 }],
@@ -46,7 +45,6 @@ export async function sendPartnerWelcomeEmail(params: {
   // into the welcome email above so each stays short and skimmable.
   await sendBrevoEmail({
     to: [{ email: params.email, name: params.name }],
-    subject: "A few things to set up this week",
-    htmlContent: buildPartnerOnboardingChecklistHtml({ partnerName: params.name }),
+    ...partnerChecklist({ partnerName: params.name }),
   });
 }

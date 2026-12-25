@@ -1,93 +1,64 @@
-import { prisma } from "@/lib/prisma";
-import { updateBookingStatus, confirmBookingWithDeposit, confirmInternationalBookingWithDeposit, deleteBooking } from "./actions";
-import { BookingSearchList } from "@/components/admin/booking-search-list";
+import type { Metadata } from "next";
+import type { BookingStatus } from "@prisma/client";
 import { AddBookingForm } from "@/components/admin/add-booking-form";
-import { getExchangeRates, convertAmount } from "@/lib/exchange-rates";
-import { internationalFloorPrices } from "@/lib/data/pricing-international";
+import { BookingList, type AdminBooking } from "@/components/admin/booking-list";
+import { moneyOf } from "@/lib/booking-money";
+import { callTime } from "@/lib/nigeria-time";
+import { bookingStatus, meetingName } from "@/lib/portal-words";
+import { prisma } from "@/lib/prisma";
 
-type BookingRow = Awaited<ReturnType<typeof prisma.booking.findMany>>[number];
+export const metadata: Metadata = { title: "Bookings" };
 
-async function getBookings() {
-  try {
-    const rows = await prisma.booking.findMany({ orderBy: { scheduledFor: "asc" }, take: 50 });
-    return { rows, connected: true };
-  } catch {
-    return { rows: [] as BookingRow[], connected: false };
-  }
-}
+const states: Record<BookingStatus, AdminBooking["state"]> = {
+  PENDING: "new",
+  CONFIRMED: "confirmed",
+  COMPLETED: "past",
+  REJECTED: "past",
+  CANCELLED: "past",
+};
 
-// Clients who already have an account, for the "add a booking" client picker.
-async function getClientOptions() {
-  try {
-    const clients = await prisma.client.findMany({
+export default async function BookingsPage() {
+  const [rows, clients] = await Promise.all([
+    prisma.booking.findMany({ orderBy: { createdAt: "desc" }, take: 500 }),
+    // Clients who already have an account, to pick from when adding a booking.
+    prisma.client.findMany({
       where: { userId: { not: null } },
       orderBy: { createdAt: "desc" },
       take: 500,
       select: { id: true, name: true, organization: true, user: { select: { email: true } } },
-    });
-    return clients.map((c) => ({
-      id: c.id,
-      name: c.name,
-      organization: c.organization,
-      email: c.user?.email ?? null,
-    }));
-  } catch {
-    return [];
-  }
-}
+    }),
+  ]);
 
-export default async function AdminBookingsPage() {
-  const [{ rows, connected }, clientOptions] = await Promise.all([getBookings(), getClientOptions()]);
-
-  // For a PENDING non-NGN booking, prefill the confirm form with the
-  // package's researched international floor price
-  // (src/lib/data/pricing-international.ts) converted into that specific
-  // booking's currency — the starting point an admin can then override
-  // (bargained up or down). No floor exists for every service (e.g.
-  // recurring items like SEO/Website Maintenance), those just get no
-  // default and the admin enters a number directly, same as today.
-  const needsRates = rows.some((r) => r.status === "PENDING" && r.currency !== "NGN");
-  const rates = needsRates ? (await getExchangeRates()).rates : null;
-
-  const rowsWithHints = rows.map((row) => {
-    if (row.status !== "PENDING" || row.currency === "NGN" || !rates) {
-      return { ...row, internationalFloorHint: null as number | null };
-    }
-    const floorUsd = internationalFloorPrices[row.serviceInterest];
-    if (floorUsd === undefined) return { ...row, internationalFloorHint: null as number | null };
-    return { ...row, internationalFloorHint: convertAmount(floorUsd, "USD", row.currency, rates) };
+  const bookings: AdminBooking[] = rows.map((b) => {
+    const money = moneyOf(b);
+    return {
+      id: b.id,
+      state: states[b.status],
+      status: bookingStatus[b.status],
+      name: b.fullName,
+      email: b.email,
+      about: `${b.serviceInterest}, ${b.budgetRange}`,
+      call: `${meetingName[b.meetingType] ?? b.meetingType}, ${callTime(b.scheduledFor)}`,
+      money:
+        money.total === 0
+          ? null
+          : money.remaining === 0
+            ? `${money.show(money.total)}, all paid`
+            : `${money.show(money.paid)} of ${money.show(money.total)} paid`,
+    };
   });
 
   return (
     <div>
-      <h1 className="font-[family-name:var(--font-display)] text-2xl font-medium">
-        Bookings
-      </h1>
-      <p className="mt-2 text-sm text-[var(--color-slate)]">
-        Consultation requests from the booking form. Confirming with a price emails the
-        client a deposit payment link automatically.
+      <h1 className="display-md">Bookings</h1>
+      <p className="mt-2 max-w-[62ch] text-muted">
+        Calls people asked for on the website. Open one to set the price. The client then gets an email with the link
+        to pay the first part.
       </p>
-
-      {!connected && (
-        <div className="glass mt-6 rounded-xl p-4 text-sm text-[var(--color-slate)]">
-          Not connected to a database yet, bookings will appear here once{" "}
-          <code className="rounded bg-white/10 px-1.5 py-0.5">DATABASE_URL</code> is live.
-        </div>
-      )}
-
-      {connected && <AddBookingForm clients={clientOptions} />}
-
-      {connected && rows.length === 0 && (
-        <p className="mt-8 text-sm text-[var(--color-slate)]">No booking requests yet.</p>
-      )}
-
-      <BookingSearchList
-        rows={rowsWithHints}
-        confirmBookingWithDeposit={confirmBookingWithDeposit}
-        confirmInternationalBookingWithDeposit={confirmInternationalBookingWithDeposit}
-        updateBookingStatus={updateBookingStatus}
-        deleteBooking={deleteBooking}
+      <AddBookingForm
+        clients={clients.map((c) => ({ id: c.id, name: c.name, organization: c.organization, email: c.user?.email ?? null }))}
       />
+      <BookingList bookings={bookings} />
     </div>
   );
 }

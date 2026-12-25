@@ -1,41 +1,36 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Trash2, Loader2 } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { deleteBooking } from "../actions";
 
-export function DeleteBookingButton({ bookingId }: { bookingId: string }) {
+export function DeleteBookingButton({ bookingId, name }: { bookingId: string; name: string }) {
   const router = useRouter();
-  const [loading, setLoading] = useState(false);
+  const [state, setState] = useState<"idle" | "busy" | "failed">("idle");
 
-  async function handleDelete() {
-    const confirmed = window.confirm(
-      "Delete this booking permanently? This also removes its payment history. This can't be undone."
-    );
-    if (!confirmed) return;
-
-    setLoading(true);
-    const formData = new FormData();
-    formData.set("id", bookingId);
+  async function remove() {
+    if (!confirm(`Delete ${name}'s booking, with its payments and files? You cannot undo this.`)) return;
+    setState("busy");
+    const data = new FormData();
+    data.set("id", bookingId);
     try {
-      await deleteBooking(formData);
+      await deleteBooking(data);
       router.push("/admin/bookings");
-    } catch (err) {
-      alert(err instanceof Error ? err.message : "Failed to delete booking.");
-      setLoading(false);
+    } catch {
+      setState("failed");
     }
   }
 
   return (
-    <button
-      type="button"
-      onClick={handleDelete}
-      disabled={loading}
-      className="inline-flex items-center gap-1.5 rounded-full border border-red-500/40 px-3 py-1.5 text-xs text-red-400 transition hover:bg-red-500/10 disabled:opacity-60"
-    >
-      {loading ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />}
-      {loading ? "Deleting…" : "Delete booking"}
-    </button>
+    <>
+      <button type="button" onClick={remove} disabled={state === "busy"} className="btn btn-line btn-sm text-bad">
+        {state === "busy" ? "Deleting" : "Delete the booking"}
+      </button>
+      {state === "failed" && (
+        <p role="alert" className="w-full font-semibold text-bad">
+          It was not deleted. Only an admin can delete a booking.
+        </p>
+      )}
+    </>
   );
 }

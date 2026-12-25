@@ -1,4 +1,5 @@
 import { getSiteUrl } from "@/lib/env";
+import { whatsappLink } from "@/lib/whatsapp-link";
 
 // Shared look for the emails sent to clients: dark NOBS AGENT header, white
 // body, gold buttons, small footer. Table-based with inline styles because
@@ -22,10 +23,9 @@ export function contactEmail() {
   return value && value.trim() !== "" ? value.trim() : "nobsagent0@gmail.com";
 }
 
-// wa.me needs digits only. Returns null when no usable number is configured.
+// Null when no usable number is configured.
 export function whatsappUrl() {
-  const digits = (process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ?? "").replace(/\D/g, "");
-  return digits.length >= 8 ? `https://wa.me/${digits}` : null;
+  return whatsappLink();
 }
 
 export function siteBase() {

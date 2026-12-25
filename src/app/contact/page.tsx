@@ -1,13 +1,11 @@
-import type { Metadata } from "next";
 import { ContactContent } from "@/components/sections/contact-content";
+import { pageMeta } from "@/lib/page-meta";
 
-export const metadata: Metadata = {
-  title: "Contact",
-  description: "Get in touch with NOBS AGENT to discuss a project.",
-  alternates: {
-    canonical: "/contact",
-  },
-};
+export const metadata = pageMeta({
+  title: "Contact us",
+  description: "Reach NOBS AGENT on WhatsApp, by phone, by email or with a short form. No account needed. We reply within one business day.",
+  path: "/contact",
+});
 
 export default function ContactPage() {
   return <ContactContent />;

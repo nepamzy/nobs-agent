@@ -3,8 +3,9 @@
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { sendBrevoEmail } from "@/lib/brevo";
+import { getSiteUrl } from "@/lib/env";
 import { rateLimit } from "@/lib/rate-limit";
+import { notifyStudio } from "@/lib/studio-email";
 
 const messageSchema = z
   .object({
@@ -14,7 +15,7 @@ const messageSchema = z
     attachmentName: z.string().trim().max(200).optional().or(z.literal("")),
   })
   .refine((d) => d.body.length > 0 || !!d.attachmentUrl, {
-    message: "Write something or attach a file.",
+    message: "Write something or add a file first.",
   });
 
 export async function postApplicantMessage(formData: FormData) {
@@ -49,13 +50,13 @@ export async function postApplicantMessage(formData: FormData) {
     },
   });
 
-  if (process.env.BREVO_API_KEY && process.env.STUDIO_NOTIFICATION_EMAIL) {
-    await sendBrevoEmail({
-      to: [{ email: process.env.STUDIO_NOTIFICATION_EMAIL }],
-      subject: `New message from ${application.name} (${application.job.title})`,
-      htmlContent: `<p>${body.replace(/\n/g, "<br>")}</p>`,
-    });
-  }
+  await notifyStudio({
+    subject: `New message from ${application.name} (${application.job.title})`,
+    message: body,
+    rows: [["Attachment", attachmentUrl]],
+    link: { href: `${getSiteUrl()}/admin/careers/applications/${application.id}`, label: "Open the application" },
+    replyTo: application.email,
+  });
 
   revalidatePath(`/careers/status/${token}`);
 }

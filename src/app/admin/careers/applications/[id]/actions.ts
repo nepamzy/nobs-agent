@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { sendBrevoEmail } from "@/lib/brevo";
+import { letter } from "@/lib/letter";
 import { getSiteUrl } from "@/lib/env";
 
 async function requireAdmin() {
@@ -23,7 +24,7 @@ const replySchema = z
     attachmentName: z.string().trim().max(200).optional().or(z.literal("")),
   })
   .refine((d) => d.body.length > 0 || !!d.attachmentUrl, {
-    message: "Write something or attach a file.",
+    message: "Write something or add a file first.",
   });
 
 export async function postAdminReply(formData: FormData) {
@@ -46,6 +47,22 @@ export async function postAdminReply(formData: FormData) {
   });
   if (!application) throw new Error("Application not found.");
 
+  const statusUrl = `${getSiteUrl()}/careers/status/${application.accessToken}`;
+
+  // The email tells them there is an answer, so if it fails nothing is saved.
+  if (process.env.BREVO_API_KEY) {
+    await sendBrevoEmail({
+      to: [{ email: application.email, name: application.name }],
+      ...letter({
+        subject: `About your application: ${application.job.title}`,
+        title: "We answered your application",
+        name: application.name,
+        parts: [body, { button: "Read and answer", href: statusUrl }],
+        footerNote: `You are getting this because you applied for ${application.job.title} on our website.`,
+      }),
+    });
+  }
+
   await prisma.jobMessage.create({
     data: {
       applicationId,
@@ -57,33 +74,7 @@ export async function postAdminReply(formData: FormData) {
     },
   });
 
-  const statusUrl = `${getSiteUrl()}/careers/status/${application.accessToken}`;
-
-  if (process.env.BREVO_API_KEY) {
-    await sendBrevoEmail({
-      to: [{ email: application.email, name: application.name }],
-      subject: `New message about your ${application.job.title} application`,
-      htmlContent: `<p>${body.replace(/\n/g, "<br>")}</p><p><a href="${statusUrl}">View and reply</a></p>`,
-    });
-  }
-
-  revalidatePath(`/admin/careers/applications/${applicationId}`);
-  revalidatePath("/admin/careers");
-  revalidatePath("/admin/inbox");
-}
-
-export async function markApplicationMessagesRead(formData: FormData) {
-  await requireAdmin();
-  const applicationId = formData.get("applicationId");
-  if (typeof applicationId !== "string") throw new Error("Missing application id.");
-
-  await prisma.jobMessage.updateMany({
-    where: { applicationId, fromAdmin: false, readByAdmin: false },
-    data: { readByAdmin: true },
-  });
-
-  revalidatePath(`/admin/careers/applications/${applicationId}`);
-  revalidatePath("/admin/careers");
+  revalidatePath("/admin/careers", "layout");
   revalidatePath("/admin/inbox");
 }
 
@@ -106,5 +97,5 @@ export async function updateApplicationStatus(formData: FormData) {
     data: { status: parsed.data.status },
   });
 
-  revalidatePath(`/admin/careers/applications/${parsed.data.applicationId}`);
+  revalidatePath("/admin/careers", "layout");
 }

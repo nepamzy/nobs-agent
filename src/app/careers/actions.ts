@@ -3,21 +3,26 @@
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { sendBrevoEmail } from "@/lib/brevo";
+import { letter } from "@/lib/letter";
+import { notifyStudio } from "@/lib/studio-email";
 import { getSiteUrl } from "@/lib/env";
+import { isCloudinaryUrl } from "@/lib/is-cloudinary-url";
 import { rateLimit } from "@/lib/rate-limit";
 import { notifyFlowmint } from "@/lib/flowmint";
+import { WORKER_POOL_JOB_ID, workerPoolJob } from "@/lib/worker-pool-job";
 
 const applySchema = z.object({
   jobId: z.string().min(1),
-  name: z.string().trim().min(2, "Enter your name.").max(150),
-  email: z.string().trim().email("Enter a valid email."),
-  phone: z.string().trim().min(7, "Enter a valid phone number.").max(20),
-  location: z.string().trim().min(2, "Enter your current location.").max(150),
-  portfolioUrl: z.string().trim().url("Enter a valid URL.").max(300).optional().or(z.literal("")),
+  name: z.string().trim().min(2, "Write your name.").max(150),
+  email: z.string().trim().email("Write your full email, like name@example.com."),
+  phone: z.string().trim().min(7, "Write your phone number.").max(20),
+  location: z.string().trim().min(2, "Write the city and country you live in.").max(150),
+  portfolioUrl: z.string().trim().url("Write the whole link, starting with https://.").max(300).optional().or(z.literal("")),
   experience: z.string().trim().max(2000).optional().or(z.literal("")),
-  source: z.string().trim().min(1, "Let us know how you heard about this role."),
-  coverLetter: z.string().trim().min(20, "A few sentences about why you're a fit helps."),
-  resumeUrl: z.string().trim().min(1, "A resume attachment is required.").url("Please attach a resume before submitting."),
+  source: z.string().trim().min(1, "Tell us how you heard about us."),
+  coverLetter: z.string().trim().min(20, "Write a sentence or two about yourself."),
+  // Only a file uploaded through the form, never a link to somewhere else.
+  resumeUrl: z.string().refine(isCloudinaryUrl, "Attach your CV first."),
   website: z.string().max(0).optional().or(z.literal("")), // honeypot
 });
 
@@ -26,7 +31,7 @@ export type ApplyResult = { ok: true; statusUrl: string } | { ok: false; error: 
 export async function submitJobApplication(formData: FormData): Promise<ApplyResult> {
   const parsed = applySchema.safeParse(Object.fromEntries(formData.entries()));
   if (!parsed.success) {
-    return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid input." };
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Something is missing. Check your answers." };
   }
 
   const { jobId, name, email, phone, location, portfolioUrl, experience, source, coverLetter, resumeUrl } =
@@ -34,13 +39,14 @@ export async function submitJobApplication(formData: FormData): Promise<ApplyRes
 
   const { success: withinLimit } = rateLimit(`job-apply:${email}`, 3, 60 * 60_000);
   if (!withinLimit) {
-    return { ok: false, error: "Too many applications from this email recently. Try again later." };
+    return { ok: false, error: "You have sent us a few already. Wait an hour, then try again." };
   }
 
   try {
-    const job = await prisma.job.findUnique({ where: { id: jobId } });
-    if (!job || !job.active) {
-      return { ok: false, error: "This posting is no longer accepting applications." };
+    const anyRole = jobId === WORKER_POOL_JOB_ID;
+    const job = anyRole ? await workerPoolJob() : await prisma.job.findUnique({ where: { id: jobId } });
+    if (!job || (!job.active && !anyRole)) {
+      return { ok: false, error: "This role is closed. Send your details for the next one." };
     }
 
     const application = await prisma.jobApplication.create({
@@ -89,24 +95,34 @@ export async function submitJobApplication(formData: FormData): Promise<ApplyRes
       await Promise.all([
         sendBrevoEmail({
           to: [{ email, name }],
-          subject: `Application received: ${job.title}`,
-          htmlContent: `<p>Hi ${name.split(" ")[0]}, your application for <strong>${job.title}</strong> is in. You can follow up or check for a reply any time here:</p><p><a href="${statusUrl}">${statusUrl}</a></p>`,
-        }),
-        sendBrevoEmail({
-          to: [{ email: process.env.STUDIO_NOTIFICATION_EMAIL || "hello@nobsagent.com" }],
+          ...letter({
+            subject: `We have your application: ${job.title}`,
+            title: "We have your application",
+            name,
+            parts: [
+              "Thank you for your application. We read every one ourselves.",
+              "This page shows our answer, and you can write to us there:",
+              { button: "Open your application", href: statusUrl },
+            ],
+            footerNote: "You are getting this because you sent an application on our website.",
+          }),
+          // It is saved, so a refused email must not make people send it twice.
+        }).catch((error) => console.error("[job-application] email failed", error)),
+        notifyStudio({
           subject: `New application: ${job.title}, from ${name}`,
-          htmlContent: `
-            <p>${name} (${email}) applied for <strong>${job.title}</strong>.</p>
-            <ul>
-              <li><strong>Phone:</strong> ${phone}</li>
-              <li><strong>Location:</strong> ${location}</li>
-              <li><strong>Heard about this role via:</strong> ${source}</li>
-              ${portfolioUrl ? `<li><strong>Portfolio/LinkedIn:</strong> <a href="${portfolioUrl}">${portfolioUrl}</a></li>` : ""}
-            </ul>
-            ${experience ? `<p><strong>Relevant experience:</strong><br>${experience.replace(/\n/g, "<br>")}</p>` : ""}
-            <p><strong>Why them:</strong><br>${coverLetter.replace(/\n/g, "<br>")}</p>
-            ${resumeUrl ? `<p><a href="${resumeUrl}">View resume</a></p>` : ""}
-          `,
+          rows: [
+            ["Name", name],
+            ["Email", email],
+            ["Phone", phone],
+            ["Lives in", location],
+            ["Heard about it from", source],
+            ["Portfolio or LinkedIn", portfolioUrl],
+            ["Experience", experience],
+            ["Résumé", resumeUrl],
+          ],
+          message: coverLetter,
+          link: { href: `${getSiteUrl()}/admin/careers/applications/${application.id}`, label: "Read and answer it" },
+          replyTo: email,
         }),
       ]);
     }
@@ -114,6 +130,6 @@ export async function submitJobApplication(formData: FormData): Promise<ApplyRes
     return { ok: true, statusUrl };
   } catch (err) {
     console.error("[job-application] failed", err);
-    return { ok: false, error: "Something went wrong. Please try again." };
+    return { ok: false, error: "That did not go through. Try again, or message us on WhatsApp." };
   }
 }

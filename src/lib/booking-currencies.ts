@@ -1,9 +1,8 @@
 import { CURRENCIES } from "./currencies-data";
 
 // Currencies actually offered on the booking form and charged for real
-// through Flutterwave at /pay/[id] — a deliberately narrower list than the
-// full CURRENCIES set in currency-context.tsx (which is /pricing DISPLAY
-// only). Limited to currencies Flutterwave's standard checkout documents
+// through Flutterwave at /pay/[id], a deliberately narrower list than
+// CURRENCIES. Limited to currencies Flutterwave's standard checkout documents
 // as supported (https://developer.flutterwave.com/docs/making-payments),
 // so a client can't pick a currency the studio has no way to actually
 // receive. NGN bookings never touch Flutterwave for this reason, either —
@@ -35,7 +34,7 @@ export function isBookingCurrency(code: string): code is BookingCurrencyCode {
 export function formatMajorAmount(amount: number, currency: string): string {
   const meta = CURRENCIES.find((c) => c.code === currency);
   const symbol = meta?.symbol ?? `${currency} `;
-  return `${symbol}${amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return `${symbol}${amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 // Minor-unit helpers for the internationalAgreedAmount/internationalDepositAmount/
@@ -56,4 +55,12 @@ export function toMinorUnits(majorAmount: number, currency: string): number {
 
 export function fromMinorUnits(minorAmount: number, currency: string): number {
   return minorAmount / minorUnitsPerMajor(currency);
+}
+
+/** An amount in kobo, cents and so on, the way people write it: ₦120,000 or $1,250.50. */
+export function readableAmount(minorAmount: number, currency: string): string {
+  const amount = fromMinorUnits(minorAmount, currency);
+  const symbol = CURRENCIES.find((c) => c.code === currency)?.symbol ?? `${currency} `;
+  const digits = Number.isInteger(amount) ? 0 : 2;
+  return `${symbol}${amount.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
 }

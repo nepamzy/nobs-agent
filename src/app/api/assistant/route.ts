@@ -5,6 +5,7 @@ import { rateLimit } from "@/lib/rate-limit";
 import { prisma } from "@/lib/prisma";
 import { sendToFlowmint } from "@/lib/flowmint";
 import { buildSiteAssistantPrompt } from "@/lib/site-assistant-knowledge";
+import { siteBase } from "@/lib/email-layout";
 
 // The website chat assistant (src/components/site-assistant.tsx). Public
 // and unauthenticated, so every request costs real API credit: the limits
@@ -28,13 +29,12 @@ const bodySchema = z.object({
     )
     .min(1)
     .max(MAX_MESSAGES)
-    .refine((m) => m[0].role === "user" && m[m.length - 1].role === "user", {
-      message: "Conversation must start and end with a visitor message.",
-    }),
+    // It starts and ends with something the visitor wrote.
+    .refine((m) => m[0].role === "user" && m[m.length - 1].role === "user"),
 });
 
 const FALLBACK_REPLY =
-  "Sorry, I can't answer right now. You can book a free consultation at https://www.nobs-agent.site/booking or reach us on WhatsApp.";
+  `Sorry, I can't answer right now. Message us on WhatsApp, or tell us what you need at ${siteBase()}/start and we will message you.`;
 
 // Appended after a partial reply (on a new paragraph), or sent on its own.
 function fallbackText(afterPartialReply: boolean): string {
@@ -55,7 +55,7 @@ export async function POST(req: NextRequest) {
   const { success } = rateLimit(`assistant:${ip}`, 20, 10 * 60_000);
   if (!success) {
     return NextResponse.json(
-      { error: "You've sent a lot of messages. Please wait a few minutes and try again." },
+      { error: "That is a lot of messages. Wait a few minutes, then go on." },
       { status: 429 }
     );
   }
@@ -64,10 +64,10 @@ export async function POST(req: NextRequest) {
   try {
     parsed = bodySchema.safeParse(await req.json());
   } catch {
-    return NextResponse.json({ error: "Invalid request." }, { status: 400 });
+    return NextResponse.json({ error: "The assistant could not read that. Start a new chat." }, { status: 400 });
   }
   if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid request." }, { status: 400 });
+    return NextResponse.json({ error: "The assistant could not read that. Start a new chat." }, { status: 400 });
   }
 
   if (!process.env.ANTHROPIC_API_KEY) {

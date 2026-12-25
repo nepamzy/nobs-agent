@@ -1,42 +1,47 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Link from "next/link";
-import { X, ArrowRight } from "lucide-react";
+import { usePathname } from "next/navigation";
+import { X } from "lucide-react";
+import type { Notice } from "@/lib/data/notice";
 import { useLanguage } from "@/lib/i18n/language-context";
+import { isPortalPath } from "@/lib/portal-path";
 
-const DISMISSED_KEY = "nobs_announcement_dismissed";
+const DISMISSED_KEY = "nobs_notice_closed";
 
-export function AnnouncementBanner() {
-  const { t } = useLanguage();
-  const [dismissed, setDismissed] = useState(true);
+// The strip is in the page from the start, so nothing jumps when it appears.
+// The small script in the root layout hides it before the first paint for
+// anyone who has closed it (see html[data-strip="off"] in globals.css).
+export function AnnouncementBanner({ notice }: { notice: Notice }) {
+  const pathname = usePathname();
+  const { t, tx } = useLanguage();
 
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setDismissed(localStorage.getItem(DISMISSED_KEY) === "true");
-  }, []);
+  if (notice.mode === "none" || isPortalPath(pathname)) return null;
 
   function handleDismiss() {
-    localStorage.setItem(DISMISSED_KEY, "true");
-    setDismissed(true);
+    try {
+      localStorage.setItem(DISMISSED_KEY, notice.id);
+    } catch {
+      // Private window: it comes back on the next visit.
+    }
+    document.documentElement.dataset.strip = "off";
   }
 
-  if (dismissed) return null;
-
   return (
-    <div className="relative flex items-center justify-center gap-2 bg-[var(--color-brass)] px-6 py-2 text-center text-xs font-medium text-[var(--color-ink)] sm:text-sm">
-      <Link href="/booking" className="inline-flex items-center gap-1.5 underline underline-offset-2">
-        {t("banner_accepting")}
-        <ArrowRight size={13} />
-      </Link>
-      <button
-        type="button"
-        onClick={handleDismiss}
-        aria-label="Dismiss"
-        className="absolute right-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center text-[var(--color-ink)]/70 transition hover:text-[var(--color-ink)]"
-      >
-        <X size={14} />
-      </button>
+    <div className="strip bg-lilac text-on-lilac print:hidden">
+      <div className="wrap flex min-h-11 items-center justify-center gap-2">
+        <Link href={notice.href} className="py-2 text-center text-sm font-semibold underline underline-offset-4">
+          {notice.mode === "own" ? notice.text : t("banner_accepting")}
+        </Link>
+        <button
+          type="button"
+          onClick={handleDismiss}
+          aria-label={tx("Close this notice")}
+          className="-me-2.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-full"
+        >
+          <X size={18} />
+        </button>
+      </div>
     </div>
   );
 }

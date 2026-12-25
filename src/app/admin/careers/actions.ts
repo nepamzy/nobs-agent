@@ -1,10 +1,10 @@
 "use server";
 
 import { z } from "zod";
-import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
+import { refreshSite } from "@/lib/refresh-site";
 
 async function requireAdmin() {
   const session = await auth();
@@ -40,8 +40,7 @@ export async function createJob(formData: FormData) {
     },
   });
 
-  revalidatePath("/admin/careers");
-  revalidatePath("/careers");
+  refreshSite();
   redirect("/admin/careers");
 }
 
@@ -66,8 +65,7 @@ export async function updateJob(formData: FormData) {
     },
   });
 
-  revalidatePath("/admin/careers");
-  revalidatePath("/careers");
+  refreshSite();
   redirect("/admin/careers");
 }
 
@@ -78,8 +76,7 @@ export async function toggleJobActive(formData: FormData) {
   if (typeof id !== "string") throw new Error("Missing job id.");
 
   await prisma.job.update({ where: { id }, data: { active: !active } });
-  revalidatePath("/admin/careers");
-  revalidatePath("/careers");
+  refreshSite();
 }
 
 export async function deleteJob(formData: FormData) {
@@ -87,11 +84,8 @@ export async function deleteJob(formData: FormData) {
   const id = formData.get("id");
   if (typeof id !== "string") throw new Error("Missing job id.");
 
-  // A job with any applications attached hits a foreign-key wall on a
-  // plain delete, JobMessage requires an applicationId, JobApplication
-  // requires a jobId. Same safe-cascade pattern already used for client
-  // deletion: clear the dependent chain first, then the job itself, all
-  // inside one transaction so it's all-or-nothing.
+  // The database refuses to delete a job that still has applications, or an
+  // application that still has messages, so they go first, all or nothing.
   const applications = await prisma.jobApplication.findMany({
     where: { jobId: id },
     select: { id: true },
@@ -104,6 +98,6 @@ export async function deleteJob(formData: FormData) {
     prisma.job.delete({ where: { id } }),
   ]);
 
-  revalidatePath("/admin/careers");
-  revalidatePath("/careers");
+  refreshSite();
+  redirect("/admin/careers");
 }

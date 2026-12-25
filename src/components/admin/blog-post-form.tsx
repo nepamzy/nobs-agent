@@ -1,147 +1,80 @@
-"use client";
+import type { BlogPost } from "@prisma/client";
+import { savePost } from "@/app/admin/blog/actions";
+import { ImageUpload } from "@/components/admin/image-upload";
+import { SavedForm } from "@/components/saved-form";
 
-import { ImageUpload } from "./image-upload";
-
-type PostFormValues = {
-  id?: string;
-  title: string;
-  slug: string;
-  excerpt: string;
-  content: string;
-  category: string | null;
-  postType: string;
-  coverImage: string | null;
-  metaTitle: string | null;
-  metaDescription: string | null;
-  published: boolean;
-};
-
-const inputClass =
-  "w-full rounded-lg border border-white/10 bg-white/5 px-4 py-3 text-sm outline-none transition focus:border-[var(--color-brass)]";
-const labelClass = "mb-1.5 block text-xs font-medium text-[var(--color-slate)]";
-
-export function BlogPostForm({
-  action,
-  defaultValues,
-}: {
-  action: (formData: FormData) => void;
-  defaultValues?: Partial<PostFormValues>;
-}) {
+export function BlogPostForm({ post }: { post?: BlogPost }) {
   return (
-    <form action={action} className="glass space-y-5 rounded-2xl p-8">
-      {defaultValues?.id && <input type="hidden" name="id" value={defaultValues.id} />}
+    <SavedForm action={savePost} button={post ? "Save changes" : "Save the post"} busy="Saving" done="Saved.">
+      {post && <input type="hidden" name="id" value={post.id} />}
 
-      <div className="grid gap-5 sm:grid-cols-2">
+      <section className="glass grid gap-5 rounded-2xl p-5 sm:p-6">
         <div>
-          <label htmlFor="blog-post-title" className={labelClass}>Title</label>
-          <input id="blog-post-title" name="title" required defaultValue={defaultValues?.title} className={inputClass} />
+          <label htmlFor="post-title" className="field-label">
+            Title
+          </label>
+          <input id="post-title" name="title" required maxLength={200} defaultValue={post?.title} className="input" />
         </div>
-        {!defaultValues?.id && (
+        <div>
+          <label htmlFor="post-excerpt" className="field-label">
+            In one or two sentences
+          </label>
+          <textarea id="post-excerpt" name="excerpt" required rows={2} maxLength={300} defaultValue={post?.excerpt} className="input" />
+          <p className="mt-1.5 text-muted">Shown in the list of posts, and when somebody shares the link.</p>
+        </div>
+        <div>
+          <label htmlFor="post-content" className="field-label">
+            The post
+          </label>
+          <textarea id="post-content" name="content" required rows={14} defaultValue={post?.content} className="input" />
+          <p className="mt-1.5 text-muted">Leave an empty line between two paragraphs.</p>
+        </div>
+        <div className="grid gap-5 sm:grid-cols-2">
           <div>
-            <label htmlFor="blog-post-slug" className={labelClass}>Slug (leave blank to auto-generate)</label>
-            <input id="blog-post-slug" name="slug" className={inputClass} />
+            <label htmlFor="post-type" className="field-label">
+              What kind of post is it?
+            </label>
+            <select id="post-type" name="postType" defaultValue={post?.postType ?? "ARTICLE"} className="input">
+              <option value="ARTICLE">Advice or news</option>
+              <option value="BUILD_LOG">How we built something</option>
+            </select>
           </div>
-        )}
-      </div>
-
-      <div>
-        <label htmlFor="blog-post-excerpt" className={labelClass}>Excerpt</label>
-        <textarea
-          id="blog-post-excerpt"
-          name="excerpt"
-          required
-          rows={2}
-          defaultValue={defaultValues?.excerpt}
-          className={inputClass}
-        />
-      </div>
-
-      <div>
-        <label htmlFor="blog-post-content" className={labelClass}>
-          Content, separate paragraphs with a blank line
-        </label>
-        <textarea
-          id="blog-post-content"
-          name="content"
-          required
-          rows={10}
-          defaultValue={defaultValues?.content}
-          className={inputClass}
-        />
-      </div>
-
-      <div className="grid gap-5 sm:grid-cols-2">
-        <div>
-          <label htmlFor="blog-post-type" className={labelClass}>Content type</label>
-          <select
-            id="blog-post-type"
-            name="postType"
-            defaultValue={defaultValues?.postType ?? "ARTICLE"}
-            className={inputClass}
-          >
-            <option value="ARTICLE">Article</option>
-            <option value="BUILD_LOG">Build Log / Engineering Note</option>
-          </select>
-          <p className="mt-1.5 text-[11px] text-[var(--color-slate)]">
-            Build Logs are technical, project-specific write-ups (e.g. how a feature was
-            architected or built). Shown with their own filter/badge on the public blog.
-          </p>
+          <div>
+            <label htmlFor="post-category" className="field-label">
+              Topic (optional)
+            </label>
+            <input id="post-category" name="category" maxLength={100} defaultValue={post?.category ?? ""} placeholder="Websites" className="input" />
+          </div>
         </div>
-        <div>
-          <label htmlFor="blog-post-category" className={labelClass}>Category</label>
-          <input
-            id="blog-post-category"
-            name="category"
-            defaultValue={defaultValues?.category ?? undefined}
-            className={inputClass}
-          />
-        </div>
-      </div>
+        <ImageUpload name="coverImage" label="Picture (optional)" defaultValue={post?.coverImage} folder="nobs-agent/blog" />
+      </section>
 
-      <ImageUpload
-        name="coverImage"
-        label="Cover image"
-        defaultValue={defaultValues?.coverImage}
-        folder="nobs-agent/blog"
-      />
-
-      <div className="grid gap-5 sm:grid-cols-2">
-        <div>
-          <label htmlFor="blog-post-meta-title" className={labelClass}>Meta title (SEO, optional)</label>
-          <input
-            id="blog-post-meta-title"
-            name="metaTitle"
-            defaultValue={defaultValues?.metaTitle ?? undefined}
-            className={inputClass}
-          />
+      <details className="glass rounded-2xl p-5 sm:p-6">
+        <summary className="cursor-pointer text-xl font-bold">For Google (optional)</summary>
+        <p className="mt-1 text-muted">Leave these empty to use the title and the short text above.</p>
+        <div className="mt-5 grid gap-5">
+          <div>
+            <label htmlFor="post-meta-title" className="field-label">
+              Title in the search results
+            </label>
+            <input id="post-meta-title" name="metaTitle" maxLength={200} defaultValue={post?.metaTitle ?? ""} className="input" />
+          </div>
+          <div>
+            <label htmlFor="post-meta-description" className="field-label">
+              Text under it
+            </label>
+            <textarea id="post-meta-description" name="metaDescription" rows={2} maxLength={300} defaultValue={post?.metaDescription ?? ""} className="input" />
+          </div>
         </div>
-        <div>
-          <label htmlFor="blog-post-meta-description" className={labelClass}>Meta description (SEO, optional)</label>
-          <input
-            id="blog-post-meta-description"
-            name="metaDescription"
-            defaultValue={defaultValues?.metaDescription ?? undefined}
-            className={inputClass}
-          />
-        </div>
-      </div>
+      </details>
 
-      <label className="flex items-center gap-2 text-sm">
-        <input
-          type="checkbox"
-          name="published"
-          defaultChecked={defaultValues?.published}
-          className="h-4 w-4 accent-[var(--color-brass)]"
-        />
-        Published
+      <label className="flex items-start gap-3 px-1">
+        <input type="checkbox" name="published" defaultChecked={post?.published ?? true} className="mt-0.5 h-6 w-6 shrink-0 accent-accent" />
+        <span>
+          <span className="font-semibold">Show it on the website</span>
+          <span className="block text-muted">Without the tick it is a draft that only you see.</span>
+        </span>
       </label>
-
-      <button
-        type="submit"
-        className="inline-flex items-center gap-2 rounded-full bg-[var(--color-brass)] px-6 py-3 text-sm font-medium text-[var(--color-ink)] transition hover:opacity-90"
-      >
-        {defaultValues?.id ? "Save changes" : "Create post"}
-      </button>
-    </form>
+    </SavedForm>
   );
 }

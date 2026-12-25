@@ -1,36 +1,28 @@
 "use client";
 
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const tabs = [
-  { label: "Overview", href: "/admin/analytics" },
+  { label: "Our own count", href: "/admin/analytics" },
   { label: "Google Analytics", href: "/admin/analytics/google" },
 ];
 
-export default function AnalyticsLayout({ children }: { children: React.ReactNode }) {
+export default function VisitorsLayout({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-
   return (
     <div>
-      <div className="mb-6 flex gap-2 border-b border-[var(--color-line)]">
-        {tabs.map((tab) => {
-          const active = pathname === tab.href;
-          return (
-            <Link
-              key={tab.href}
-              href={tab.href}
-              className={`border-b-2 px-1 pb-3 text-sm font-medium transition ${
-                active
-                  ? "border-[var(--color-brass)] text-[var(--color-brass)]"
-                  : "border-transparent text-[var(--color-slate)] hover:text-[var(--color-paper)]"
-              }`}
-            >
+      <h1 className="display-md">Visitors</h1>
+      <ul className="mt-5 mb-7 flex flex-wrap gap-2">
+        {tabs.map((tab) => (
+          <li key={tab.href}>
+            <Link href={tab.href} aria-current={pathname === tab.href ? "page" : undefined} className="chip">
               {tab.label}
             </Link>
-          );
-        })}
-      </div>
+          </li>
+        ))}
+      </ul>
       {children}
     </div>
   );

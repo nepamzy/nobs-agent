@@ -1,5 +1,6 @@
 import webpush from "web-push";
 import { prisma } from "@/lib/prisma";
+import { studioEmail } from "@/lib/studio-email";
 
 // VAPID keys identify this server to the browser push services (FCM,
 // Mozilla's push service, etc). Generate once with:
@@ -17,7 +18,7 @@ function ensureConfigured() {
     return false;
   }
   webpush.setVapidDetails(
-    `mailto:${process.env.STUDIO_NOTIFICATION_EMAIL || "hello@nobsagent.com"}`,
+    `mailto:${studioEmail()}`,
     publicKey,
     privateKey
   );

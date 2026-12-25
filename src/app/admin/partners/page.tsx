@@ -1,206 +1,147 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+import { ChevronRight } from "lucide-react";
+import { SavedForm } from "@/components/saved-form";
+import { shortDate } from "@/lib/dates";
 import { prisma } from "@/lib/prisma";
-import { togglePartnerSuspended, updateReferralProgramSettingsAction } from "./actions";
-import { getReferralProgramSettings } from "@/lib/referral-program-settings";
 import { listWaitlistEntries } from "@/lib/referral-partner-waitlist";
-import { Ban, CheckCircle2, ArrowUpRight, Clock } from "lucide-react";
+import { getReferralProgramSettings } from "@/lib/referral-program-settings";
+import { readablePhone } from "@/lib/whatsapp-link";
+import { updateReferralProgramSettingsAction } from "./actions";
 
-async function getPartners() {
-  try {
-    const partners = await prisma.referralPartner.findMany({
+export const metadata: Metadata = { title: "Partners" };
+
+const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
+
+export default async function PartnersPage() {
+  const [partners, settings, waiting] = await Promise.all([
+    prisma.referralPartner.findMany({
       where: { user: { deletedAt: null } },
       orderBy: { createdAt: "desc" },
       include: {
         user: { select: { name: true, email: true } },
-        referrals: {
-          select: {
-            status: true,
-            referredUser: { select: { bookings: { select: { id: true }, take: 1 } } },
-          },
-        },
-        _count: { select: { referrals: true } },
+        referrals: { select: { status: true, referredUser: { select: { _count: { select: { bookings: true } } } } } },
       },
-    });
-    return { partners, connected: true };
-  } catch (err) {
-    console.error("[admin/partners] getPartners failed", err);
-    return { partners: [], connected: false };
-  }
-}
-
-export default async function AdminPartnersPage() {
-  const [{ partners, connected }, settings, waitlist] = await Promise.all([
-    getPartners(),
+    }),
     getReferralProgramSettings(),
     listWaitlistEntries(),
   ]);
 
   return (
-    <div>
-      <h1 className="font-[family-name:var(--font-display)] text-2xl font-medium">
-        Referral Partners
-      </h1>
-      <p className="mt-2 max-w-lg text-sm text-[var(--color-slate)]">
-        Everyone signed up under the referral partner program, and how many of their referrals have
-        booked a consultation versus actually converted (paid).
-      </p>
-
-      <form
-        action={updateReferralProgramSettingsAction}
-        className="glass mt-6 flex flex-wrap items-end gap-6 rounded-xl p-5"
-      >
-        <div>
-          <label htmlFor="partnerCapacity" className="mb-1.5 block text-xs font-medium text-[var(--color-slate)]">
-            Referral partner slots
-          </label>
-          <input
-            id="partnerCapacity"
-            name="partnerCapacity"
-            type="number"
-            min={0}
-            max={100000}
-            defaultValue={settings.partnerCapacity}
-            className="w-32 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm outline-none transition focus:border-[var(--color-brass)]"
-          />
-        </div>
-
-        <label className="flex items-center gap-2.5 text-sm">
-          <input
-            type="checkbox"
-            name="multiLevelReferralsEnabled"
-            defaultChecked={settings.multiLevelReferralsEnabled}
-            className="h-4 w-4 accent-[var(--color-brass)]"
-          />
-          <span>
-            Approve multi-level referrals
-            <span className="block text-xs text-[var(--color-slate)]">
-              Off: a partner can only refer clients. On: a partner can also recruit other partners
-              (5% override, base tier only).
-            </span>
-          </span>
-        </label>
-
-        <label className="flex items-center gap-2.5 text-sm">
-          <input
-            type="checkbox"
-            name="directPartnerSignupEnabled"
-            defaultChecked={settings.directPartnerSignupEnabled}
-            className="h-4 w-4 accent-[var(--color-brass)]"
-          />
-          <span>
-            Open direct signup on /partner/signup
-            <span className="block text-xs text-[var(--color-slate)]">
-              Off: the &quot;Middleman&quot; tile on /careers and any visit without a referral link
-              shows a closed message instead of the form. Existing partners&apos; own referral links
-              (?ref=...) keep working either way.
-            </span>
-          </span>
-        </label>
-
-        <button
-          type="submit"
-          className="rounded-full bg-[var(--color-brass)] px-5 py-2.5 text-sm font-medium text-[var(--color-ink)] transition hover:opacity-90"
-        >
-          Save
-        </button>
-      </form>
-
-      {!connected && (
-        <div className="glass mt-6 rounded-xl p-4 text-sm text-[var(--color-slate)]">
-          Not connected to a database yet.
-        </div>
-      )}
-
-      {connected && partners.length === 0 && (
-        <p className="mt-8 text-sm text-[var(--color-slate)]">
-          No referral partners have signed up yet.
+    <div className="grid max-w-3xl gap-8">
+      <div>
+        <h1 className="display-md">Partners</h1>
+        <p className="mt-2 max-w-[62ch] text-muted">
+          People who send you clients and earn a commission when those clients pay.
         </p>
-      )}
-
-      <div className="mt-6 space-y-3">
-        {partners.map((partner) => {
-          const converted = partner.referrals.filter((r) => r.status === "CONVERTED").length;
-          const booked = partner.referrals.filter((r) => r.referredUser.bookings.length > 0).length;
-          return (
-            <div key={partner.id} className="glass rounded-xl p-5">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <p className="font-medium">
-                    {partner.user.name}
-                    {partner.suspended && (
-                      <span className="ml-2 rounded-full border border-red-500/40 px-2 py-0.5 text-[10px] uppercase tracking-wider text-red-400">
-                        Suspended
-                      </span>
-                    )}
-                    {!partner.suspended && partner.consecutiveInactiveMonths > 0 && (
-                      <span
-                        className="ml-2 rounded-full border border-amber-500/40 px-2 py-0.5 text-[10px] uppercase tracking-wider text-amber-400"
-                        title="No paying referral in this many consecutive calendar months — 3 auto-suspends"
-                      >
-                        {partner.consecutiveInactiveMonths}/3 inactive months
-                      </span>
-                    )}
-                  </p>
-                  <p className="mt-1 text-xs text-[var(--color-slate)]">
-                    {partner.user.email} · code <code>{partner.referralCode}</code> ·{" "}
-                    {partner._count.referrals} referral{partner._count.referrals === 1 ? "" : "s"},{" "}
-                    {booked} booked, {converted} paid
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <Link
-                    href={`/admin/partners/${partner.id}`}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-line)] px-3 py-2 text-xs font-medium transition hover:border-[var(--color-brass)]"
-                  >
-                    View <ArrowUpRight size={13} />
-                  </Link>
-                  <form action={togglePartnerSuspended}>
-                    <input type="hidden" name="id" value={partner.id} />
-                    <input type="hidden" name="suspended" value={String(partner.suspended)} />
-                    <button
-                      type="submit"
-                      title={partner.suspended ? "Unsuspend" : "Suspend"}
-                      className="rounded-lg border border-[var(--color-line)] p-2 transition hover:border-[var(--color-brass)]"
-                    >
-                      {partner.suspended ? <CheckCircle2 size={14} /> : <Ban size={14} />}
-                    </button>
-                  </form>
-                </div>
-              </div>
-            </div>
-          );
-        })}
       </div>
 
-      <div className="mt-10">
-        <h2 className="flex items-center gap-2 font-[family-name:var(--font-display)] text-lg font-medium">
-          <Clock size={16} className="text-[var(--color-brass)]" /> Waitlist ({waitlist.length})
-        </h2>
-        <p className="mt-1 max-w-lg text-sm text-[var(--color-slate)]">
-          Everyone who applied while all slots were taken. First in line gets the next spot that
-          opens up, automatically — no action needed here.
-        </p>
+      {partners.length === 0 ? (
+        <p className="text-muted">No partners yet. They apply through the job on the Careers page.</p>
+      ) : (
+        <ul className="glass divide-y divide-line rounded-2xl">
+          {partners.map((partner) => {
+            const booked = partner.referrals.filter((r) => r.referredUser._count.bookings > 0).length;
+            const paid = partner.referrals.filter((r) => r.status === "CONVERTED").length;
+            const quiet = partner.consecutiveInactiveMonths;
+            return (
+              <li key={partner.id}>
+                <Link href={`/admin/partners/${partner.id}`} className="group flex items-center gap-4 px-5 py-4 sm:px-6">
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-bold group-hover:underline">{partner.user.name}</span>
+                    <span className="block text-muted">
+                      {partner.referrals.length === 0
+                        ? "Sent nobody yet"
+                        : `Sent ${people(partner.referrals.length)}, ${booked} booked, ${paid} paid`}
+                    </span>
+                    {partner.suspended ? (
+                      <span className="block font-semibold text-bad">Paused</span>
+                    ) : (
+                      quiet > 0 && (
+                        <span className="block font-semibold text-warn">
+                          {quiet} {quiet === 1 ? "month" : "months"} without a paying client. After 3 their account pauses.
+                        </span>
+                      )
+                    )}
+                  </span>
+                  <ChevronRight size={22} aria-hidden="true" className="shrink-0 text-muted" />
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
 
-        {waitlist.length === 0 ? (
-          <p className="mt-4 text-sm text-[var(--color-slate)]">Nobody waiting right now.</p>
-        ) : (
-          <div className="mt-4 space-y-2">
-            {waitlist.map((entry) => (
-              <div key={entry.id} className="glass flex items-center justify-between gap-3 rounded-xl p-4">
-                <div>
-                  <p className="text-sm font-medium">
-                    #{entry.position} — {entry.name}
-                  </p>
-                  <p className="mt-0.5 text-xs text-[var(--color-slate)]">
-                    {entry.email} · {entry.phone} · joined {entry.createdAt.toLocaleDateString()}
-                  </p>
-                </div>
-              </div>
+      <section>
+        <h2 className="text-xl font-bold">Waiting for a place ({waiting.length})</h2>
+        <p className="mt-1 max-w-[62ch] text-muted">
+          When a place opens up, the first one here gets it and an email. You don’t have to do anything.
+        </p>
+        {waiting.length > 0 && (
+          <ol className="glass mt-4 divide-y divide-line rounded-2xl">
+            {waiting.map((entry) => (
+              <li key={entry.id} className="px-5 py-4 sm:px-6">
+                <p className="font-bold">
+                  {entry.position}. {entry.name}
+                </p>
+                <p className="break-words text-muted">
+                  {entry.email}, {readablePhone(entry.phone)}, since {shortDate(entry.createdAt)}
+                </p>
+              </li>
             ))}
-          </div>
+          </ol>
         )}
-      </div>
+      </section>
+
+      <details className="glass rounded-2xl p-5 sm:p-6">
+        <summary className="cursor-pointer text-xl font-bold">Settings</summary>
+        <div className="mt-5">
+          <SavedForm action={updateReferralProgramSettingsAction} button="Save settings" busy="Saving" done="Saved.">
+            <div>
+              <label htmlFor="partner-places" className="field-label">
+                How many partners can there be?
+              </label>
+              <input
+                id="partner-places"
+                name="partnerCapacity"
+                type="number"
+                min={0}
+                max={100000}
+                required
+                defaultValue={settings.partnerCapacity}
+                className="input max-w-40"
+              />
+            </div>
+            {[
+              {
+                name: "directPartnerSignupEnabled",
+                on: settings.directPartnerSignupEnabled,
+                label: "Anyone can sign up on the partner page",
+                text: "When this is off, people need the link of a partner to sign up.",
+              },
+              {
+                name: "multiLevelReferralsEnabled",
+                on: settings.multiLevelReferralsEnabled,
+                label: "Partners can bring other partners",
+                text: "They then earn 5% on what those partners earn us, while the usual 10% applies.",
+              },
+            ].map((option) => (
+              <label key={option.name} className="flex cursor-pointer items-start gap-3">
+                <input
+                  type="checkbox"
+                  name={option.name}
+                  defaultChecked={option.on}
+                  className="mt-1 h-5 w-5 shrink-0 accent-accent"
+                />
+                <span>
+                  <span className="block font-semibold">{option.label}</span>
+                  <span className="block text-muted">{option.text}</span>
+                </span>
+              </label>
+            ))}
+          </SavedForm>
+        </div>
+      </details>
     </div>
   );
 }

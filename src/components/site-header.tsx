@@ -1,132 +1,73 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import { useSession } from "next-auth/react";
-import { siteContent } from "@/lib/content";
-import { ThemeToggle } from "@/components/theme-toggle";
-import { LanguageSwitcher } from "@/components/language-switcher";
-import { CurrencySwitcher } from "@/components/currency-switcher";
-import { LogoTripleTap } from "@/components/logo-triple-tap";
+import { UserRound } from "lucide-react";
 import { BackButton } from "@/components/back-button";
+import { LogoTripleTap } from "@/components/logo-triple-tap";
 import { SiteSearch } from "@/components/site-search";
+import { BRAND, mainNav } from "@/lib/content";
 import { useLanguage } from "@/lib/i18n/language-context";
-import { Menu, X, UserRound } from "lucide-react";
+import { isPortalPath } from "@/lib/portal-path";
 
-const navKeyByHref: Record<string, string> = {
-  "/portfolio": "nav_work",
-  "/services": "nav_services",
-  "/about": "nav_about",
-  "/pricing": "nav_pricing",
-  "/blog": "nav_blog",
-  "/contact": "nav_contact",
-  "/careers": "nav_careers",
-};
+/** Where the account button leads, by role. */
+export function portalHref(role: string | undefined) {
+  if (!role) return "/login";
+  if (role === "ADMIN" || role === "STAFF") return "/admin";
+  return role === "REFERRER" ? "/partner" : "/dashboard";
+}
 
 export function SiteHeader() {
+  const pathname = usePathname();
   const { data: session } = useSession();
-  const { t } = useLanguage();
-  const [scrolled, setScrolled] = useState(false);
-  const [open, setOpen] = useState(false);
-
-  const dashboardHref =
-    session?.user.role === "ADMIN" || session?.user.role === "STAFF"
-      ? "/admin"
-      : session?.user.role === "REFERRER"
-        ? "/partner"
-        : "/dashboard";
-
-  useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 12);
-    onScroll();
-    window.addEventListener("scroll", onScroll);
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
+  const { tx } = useLanguage();
+  const initial = session?.user.name?.trim().charAt(0).toUpperCase();
 
   return (
-    <header
-      className={`sticky top-0 z-50 transition-all duration-300 ${
-        scrolled ? "glass-solid" : "bg-transparent border-b border-transparent"
-      }`}
-    >
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-6 py-4">
-        <div className="flex items-center gap-3">
-          <BackButton />
-          <LogoTripleTap brand={siteContent.brand} />
-        </div>
+    <header className="sticky top-0 z-50 border-b border-line bg-page print:hidden">
+      <div className="wrap flex h-16 items-center gap-1 lg:h-[4.75rem]">
+        <BackButton />
+        <LogoTripleTap brand={BRAND} />
 
-        <nav className="hidden items-center gap-8 md:flex">
-          {siteContent.nav.map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              className="text-sm text-[var(--color-slate)] transition hover:text-[var(--color-brass)]"
-            >
-              {navKeyByHref[item.href] ? t(navKeyByHref[item.href]) : item.label}
-            </Link>
-          ))}
+        <nav aria-label={tx("Main")} className="ms-8 hidden h-full items-stretch gap-1 lg:flex xl:ms-12">
+          {mainNav.map((item) => {
+            const here = pathname === item.href || pathname.startsWith(`${item.href}/`);
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                aria-current={here ? "page" : undefined}
+                className="relative flex items-center px-3 font-semibold after:absolute after:inset-x-3 after:bottom-0 after:h-1 after:rounded-t-full hover:after:bg-line aria-[current=page]:after:bg-action"
+              >
+                {tx(item.label)}
+              </Link>
+            );
+          })}
         </nav>
 
-        <div className="flex items-center gap-3">
-          <div className="hidden items-center gap-3 md:flex">
-            <LanguageSwitcher />
-            <CurrencySwitcher />
-          </div>
+        <div className="ms-auto flex items-center gap-1 lg:gap-2">
           <SiteSearch />
           <Link
-            href={session ? dashboardHref : "/login"}
-            aria-label={session ? "Go to your portal" : "Sign in"}
-            title={session ? "Your portal" : "Sign in"}
-            className="flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-white/5 text-sm font-semibold text-[var(--color-paper)] transition hover:border-[var(--color-brass)] hover:text-[var(--color-brass)]"
+            href={portalHref(session?.user.role)}
+            className="flex h-11 min-w-11 items-center justify-center gap-2 rounded-full font-semibold hover:bg-field-strong lg:rounded-xl lg:px-3"
           >
-            {session?.user.name ? (
-              session.user.name.trim().charAt(0).toUpperCase()
+            {initial ? (
+              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand text-sm font-bold text-on-brand dark:bg-lilac dark:text-on-lilac">
+                {initial}
+              </span>
             ) : (
-              <UserRound size={16} />
+              <UserRound size={22} className="lg:hidden" />
             )}
+            <span className="sr-only lg:not-sr-only">{session ? tx("My account") : tx("Sign in")}</span>
           </Link>
-          <ThemeToggle />
-          <Link
-            href="/booking"
-            className="hidden rounded-full bg-[var(--color-brass)] px-5 py-2 text-sm font-medium text-[var(--color-ink)] transition hover:opacity-90 md:inline-block"
-          >
-            {t("book_a_call")}
-          </Link>
-          <button
-            className="p-1 md:hidden"
-            aria-label="Toggle menu"
-            onClick={() => setOpen((v) => !v)}
-          >
-            {open ? <X size={22} /> : <Menu size={22} />}
-          </button>
+          {!isPortalPath(pathname) && (
+            <Link href="/start" className="btn btn-action btn-sm hidden lg:inline-flex">
+              {tx("Start a project")}
+            </Link>
+          )}
         </div>
       </div>
-
-      {open && (
-        <nav className="glass-solid flex flex-col gap-1 px-6 pb-6 md:hidden">
-          {siteContent.nav.map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              className="py-2 text-sm text-[var(--color-slate)]"
-              onClick={() => setOpen(false)}
-            >
-              {navKeyByHref[item.href] ? t(navKeyByHref[item.href]) : item.label}
-            </Link>
-          ))}
-          <div className="mt-2 flex items-center gap-3 py-2">
-            <LanguageSwitcher />
-            <CurrencySwitcher />
-          </div>
-          <Link
-            href="/booking"
-            className="mt-2 rounded-full bg-[var(--color-brass)] px-5 py-2 text-center text-sm font-medium text-[var(--color-ink)]"
-            onClick={() => setOpen(false)}
-          >
-            {t("book_a_call")}
-          </Link>
-        </nav>
-      )}
     </header>
   );
 }

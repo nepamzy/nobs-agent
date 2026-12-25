@@ -1,13 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createHash } from "crypto";
+import { todayInNigeria } from "@/lib/nigeria-time";
 import { prisma } from "@/lib/prisma";
 import { rateLimit } from "@/lib/rate-limit";
 
 const trackSchema = z.object({
   path: z.string().trim().min(1).max(300),
   visitorId: z.string().trim().max(100).optional(),
+  // Only on the first page of a visit: the site or link it started from.
+  from: z.string().regex(/^[a-z0-9._-]{1,60}$/).optional().catch(undefined),
 });
+
+// These addresses end in a private key. We count the page, never the key.
+const PRIVATE = /^(\/(?:receipt|invoice|pay|review|reset-password|careers\/status|partner\/waitlist))\/.+/;
 
 // Common bot/crawler signatures, kept intentionally short, this is a
 // courtesy filter to keep the numbers roughly honest, not a security
@@ -21,7 +27,7 @@ const BOT_PATTERNS = /bot|crawl|spider|slurp|bingpreview|facebookexternalhit|wha
 // times). IP+UA is kept only as a fallback for the rare case a visitor's
 // browser blocks localStorage entirely.
 function computeVisitorHash(input: string): string {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayInNigeria();
   return createHash("sha256").update(`${input}|${today}`).digest("hex");
 }
 
@@ -52,13 +58,17 @@ export async function POST(req: NextRequest) {
   }
 
   const device = /mobile|android|iphone/i.test(userAgent) ? "mobile" : "desktop";
-  const referrer = req.headers.get("referer")?.slice(0, 300) ?? null;
   const dedupInput = parsed.data.visitorId || `${ip}|${userAgent}`;
   const visitorHash = computeVisitorHash(dedupInput);
 
   try {
     const created = await prisma.pageView.create({
-      data: { path: parsed.data.path, device, referrer, visitorHash },
+      data: {
+        path: parsed.data.path.replace(PRIVATE, "$1"),
+        device,
+        referrer: parsed.data.from ?? null,
+        visitorHash,
+      },
       select: { id: true },
     });
     return NextResponse.json({ ok: true, tracked: true, id: created.id });

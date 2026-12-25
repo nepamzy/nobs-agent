@@ -4,9 +4,11 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
-import { LoginForm } from "@/components/login-form";
 import { X } from "lucide-react";
+import { LoginForm } from "@/components/login-form";
+import { Modal } from "@/components/modal";
 
+// The logo goes home. Three quick taps open the team's sign-in instead.
 export function LogoTripleTap({ brand }: { brand: string }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -14,6 +16,8 @@ export function LogoTripleTap({ brand }: { brand: string }) {
   const tapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   function handleTap(e: React.MouseEvent) {
+    // Opening the logo in a new tab still works as usual.
+    if (e.metaKey || e.ctrlKey || e.shiftKey) return;
     e.preventDefault();
     tapCount.current += 1;
 
@@ -39,35 +43,30 @@ export function LogoTripleTap({ brand }: { brand: string }) {
       <Link
         href="/"
         onClick={handleTap}
-        className="flex items-center"
-        aria-label={brand}
+        className="flex shrink-0 items-center gap-2 text-fg"
       >
-        <Image src="/logo-full.svg" alt={brand} width={180} height={51} priority className="h-9 w-auto" />
+        <Image src="/logo-mark.svg" alt="" width={40} height={40} priority className="h-9 w-9 lg:h-10 lg:w-10" />
+        <span dir="ltr" className="whitespace-nowrap text-lg font-extrabold tracking-tight lg:text-xl">
+          {brand}
+        </span>
       </Link>
 
-      {open && (
-        <div
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-6"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setOpen(false);
-          }}
-        >
-          <div className="relative w-full max-w-sm">
+      <Modal open={open} onClose={() => setOpen(false)} label="Studio access" className="max-w-md">
+        <div className="p-5 sm:p-6">
+          <div className="mb-4 flex items-center justify-between">
+            <p className="text-lg font-bold">Studio access</p>
             <button
               type="button"
               onClick={() => setOpen(false)}
               aria-label="Close"
-              className="absolute -top-10 right-0 text-[var(--color-slate)] hover:text-[var(--color-paper)]"
+              className="flex h-11 w-11 items-center justify-center rounded-full hover:bg-field-strong"
             >
               <X size={22} />
             </button>
-            <p className="mb-4 text-center font-[family-name:var(--font-mono)] text-xs uppercase tracking-wider text-[var(--color-brass)]">
-              Studio access
-            </p>
-            <LoginForm callbackUrl="/admin" />
           </div>
+          <LoginForm callbackUrl="/admin" />
         </div>
-      )}
+      </Modal>
     </>
   );
 }

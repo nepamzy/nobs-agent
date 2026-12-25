@@ -1,9 +1,7 @@
 import type { Metadata } from "next";
-import { Fraunces, Inter, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/components/theme-provider";
 import { LanguageProvider } from "@/lib/i18n/language-context";
-import { CurrencyProvider } from "@/lib/currency-context";
 import { AuthSessionProvider } from "@/components/auth-session-provider";
 import { SiteHeader } from "@/components/site-header";
 import { SkipLink } from "@/components/skip-link";
@@ -14,53 +12,35 @@ import { PageViewTracker } from "@/components/page-view-tracker";
 import { CookieConsentBanner } from "@/components/cookie-consent-banner";
 import { InstallPromptModal } from "@/components/install-prompt-modal";
 import { SiteFooter } from "@/components/site-footer";
-import { WhatsAppButton } from "@/components/whatsapp-button";
+import { MobileBar } from "@/components/mobile-bar";
+import { TalkButton } from "@/components/talk-button";
 import { SiteAssistant } from "@/components/site-assistant";
 import { OrganizationJsonLd } from "@/components/organization-json-ld";
+import { getNotice } from "@/lib/data/notice";
 import { getSiteUrl } from "@/lib/env";
-
-const fraunces = Fraunces({
-  subsets: ["latin"],
-  variable: "--font-fraunces",
-  weight: ["400", "500", "600", "700"],
-  style: ["normal", "italic"],
-});
-
-const inter = Inter({
-  subsets: ["latin"],
-  variable: "--font-inter",
-});
-
-const jbmono = JetBrains_Mono({
-  subsets: ["latin"],
-  variable: "--font-jbmono",
-});
+import { commissioner, ojuju, reenie } from "@/lib/fonts";
+import { sitePicture } from "@/lib/page-meta";
 
 export const metadata: Metadata = {
   title: {
-    default: "NOBS AGENT, Digital Infrastructure for Growing Institutions",
+    default: "NOBS AGENT, websites and AI systems that run your business",
     template: "%s | NOBS AGENT",
   },
   description:
-    "A software and AI engineering studio building websites, platforms, systems, and custom AI automation for schools, hospitals, hotels, dealerships, churches, and ambitious businesses across Africa.",
+    "NOBS AGENT is a software and AI engineering company in Kaduna, Nigeria. We design, build and look after websites, portals, booking systems and AI for schools, hospitals, hotels, churches, shops and growing businesses.",
   metadataBase: new URL(getSiteUrl()),
-  alternates: {
-    canonical: "/",
-  },
   openGraph: {
-    title: "NOBS AGENT",
-    description:
-      "Digital infrastructure for growing institutions, built to global standard.",
+    siteName: "NOBS AGENT",
     type: "website",
-    images: [{ url: "/og-image.png", width: 1200, height: 630, alt: "NOBS AGENT" }],
+    locale: "en_NG",
+    images: [sitePicture],
   },
   twitter: {
     card: "summary_large_image",
-    images: ["/og-image.png"],
   },
   appleWebApp: {
     title: "NOBS AGENT",
-    statusBarStyle: "black-translucent",
+    statusBarStyle: "default",
   },
   icons: {
     apple: "/apple-touch-icon.png",
@@ -76,19 +56,27 @@ export const metadata: Metadata = {
 export const viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#e4b343",
+  themeColor: "#ff5a1f",
 };
 
-export default function RootLayout({
+// Runs before the first paint, so nobody sees the page rearrange itself:
+// hides the announcement strip for people who closed it, and turns the page
+// around for people who read right to left.
+const beforePaint = (noticeId: string) =>
+  `try{var d=document.documentElement;if(localStorage.getItem("nobs_notice_closed")===${JSON.stringify(noticeId)})d.dataset.strip="off";if(/(?:^|; )nobs_lang=ar/.test(document.cookie))d.dir="rtl"}catch(e){}`;
+
+export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
+  const notice = await getNotice();
   return (
     <html
       lang="en"
-      className={`${fraunces.variable} ${inter.variable} ${jbmono.variable} h-full`}
+      className={`${ojuju.variable} ${commissioner.variable} ${reenie.variable} h-full`}
       suppressHydrationWarning
     >
       <body className="min-h-full flex flex-col antialiased">
+        <script dangerouslySetInnerHTML={{ __html: beforePaint(notice.id) }} />
         <SkipLink />
         <OrganizationJsonLd />
         <GoogleAnalytics />
@@ -96,20 +84,19 @@ export default function RootLayout({
         <PageViewTracker />
         <AuthSessionProvider>
           <LanguageProvider>
-            <CurrencyProvider>
-              <ThemeProvider>
-                <AnnouncementBanner />
-                <SiteHeader />
-                <main id="main-content" tabIndex={-1} className="flex-1 focus:outline-none">
-                  {children}
-                </main>
-                <SiteFooter />
-                <WhatsAppButton />
-                <SiteAssistant />
-                <CookieConsentBanner />
-                <InstallPromptModal />
-              </ThemeProvider>
-            </CurrencyProvider>
+            <ThemeProvider>
+              <AnnouncementBanner notice={notice} />
+              <SiteHeader />
+              <main id="main-content" tabIndex={-1} className="flex-1 focus:outline-none">
+                {children}
+              </main>
+              <SiteFooter />
+              <MobileBar />
+              <TalkButton />
+              <SiteAssistant />
+              <CookieConsentBanner />
+              <InstallPromptModal />
+            </ThemeProvider>
           </LanguageProvider>
         </AuthSessionProvider>
       </body>

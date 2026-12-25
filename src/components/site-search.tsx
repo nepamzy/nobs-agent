@@ -4,10 +4,25 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { Search, X, CornerDownLeft } from "lucide-react";
+import { Modal } from "@/components/modal";
+import { useLanguage } from "@/lib/i18n/language-context";
 import { siteMapFor, type SiteMapEntry } from "@/lib/site-map";
+
+const OPEN = "nobs:open-search";
+
+/** A button elsewhere on a page that opens the search in the header. */
+export function SearchButton({ className }: { className?: string }) {
+  const { tx } = useLanguage();
+  return (
+    <button type="button" onClick={() => window.dispatchEvent(new Event(OPEN))} className={className}>
+      {tx("Search the site")}
+    </button>
+  );
+}
 
 export function SiteSearch() {
   const { data: session } = useSession();
+  const { tx } = useLanguage();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -19,13 +34,11 @@ export function SiteSearch() {
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return entries;
-    return entries.filter(
-      (e) =>
-        e.label.toLowerCase().includes(q) ||
-        e.section.toLowerCase().includes(q) ||
-        e.href.toLowerCase().includes(q)
-    );
-  }, [entries, query]);
+    // Pages whose name has the words come before pages that only relate to them.
+    const inName = (e: SiteMapEntry) => `${tx(e.label)} ${e.label}`.toLowerCase().includes(q);
+    const related = (e: SiteMapEntry) => `${tx(e.section)} ${e.section} ${e.words ?? ""} ${e.href}`.toLowerCase().includes(q);
+    return [...entries.filter(inName), ...entries.filter((e) => !inName(e) && related(e))];
+  }, [entries, query, tx]);
 
   const close = () => {
     setOpen(false);
@@ -44,24 +57,19 @@ export function SiteSearch() {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setOpen((v) => !v);
-      } else if (e.key === "Escape") {
-        setOpen(false);
       }
     }
+    const show = () => setOpen(true);
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener(OPEN, show);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener(OPEN, show);
+    };
   }, []);
 
   useEffect(() => {
     if (open) inputRef.current?.focus();
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = "";
-    };
   }, [open]);
 
   function onInputKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
@@ -83,86 +91,64 @@ export function SiteSearch() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        aria-label="Search the site"
-        title="Search (Ctrl+K)"
-        className="flex h-9 shrink-0 items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 text-[var(--color-paper)] transition hover:border-[var(--color-brass)] hover:text-[var(--color-brass)] sm:w-44 sm:justify-start"
+        aria-label={tx("Search the site")}
+        title={`${tx("Search the site")} (Ctrl K)`}
+        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full hover:bg-field-strong"
       >
-        <Search size={16} className="shrink-0" />
-        <span className="hidden text-sm text-[var(--color-slate)] sm:inline">Search...</span>
-        <kbd className="ml-auto hidden rounded border border-white/10 px-1.5 py-0.5 font-[family-name:var(--font-mono)] text-[10px] text-[var(--color-slate)] sm:inline">
-          Ctrl K
-        </kbd>
+        <Search size={21} />
       </button>
 
-      {open && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Site search"
-          className="fixed inset-0 z-[100] flex items-start justify-center bg-black/60 px-4 pt-24 backdrop-blur-sm"
-          onClick={close}
-        >
-          <div
-            className="glass w-full max-w-lg overflow-hidden rounded-2xl"
-            onClick={(e) => e.stopPropagation()}
+      <Modal open={open} onClose={close} label={tx("Search the site")} className="mt-[12dvh] mb-auto max-w-xl">
+        <div className="flex items-center gap-3 border-b border-line ps-5 pe-2">
+          <Search size={20} className="shrink-0 text-muted" />
+          <input
+            ref={inputRef}
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setActiveIndex(0);
+            }}
+            onKeyDown={onInputKeyDown}
+            aria-label={tx("Search the site")}
+            placeholder={tx("Type a word, like school or prices")}
+            className="h-16 w-full min-w-0 bg-transparent text-lg outline-none placeholder:text-muted"
+          />
+          <button
+            type="button"
+            onClick={close}
+            aria-label={tx("Close search")}
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full hover:bg-field-strong"
           >
-            <div className="flex items-center gap-3 border-b border-[var(--color-line)] px-4 py-3">
-              <Search size={16} className="shrink-0 text-[var(--color-slate)]" />
-              <input
-                ref={inputRef}
-                value={query}
-                onChange={(e) => {
-                  setQuery(e.target.value);
-                  setActiveIndex(0);
-                }}
-                onKeyDown={onInputKeyDown}
-                placeholder="Search pages you have access to..."
-                className="w-full bg-transparent text-sm outline-none placeholder:text-[var(--color-slate)]"
-              />
-              <button
-                type="button"
-                onClick={close}
-                aria-label="Close search"
-                className="shrink-0 text-[var(--color-slate)] transition hover:text-[var(--color-paper)]"
-              >
-                <X size={16} />
-              </button>
-            </div>
-
-            <div className="max-h-96 overflow-y-auto p-2">
-              {results.length === 0 ? (
-                <p className="px-3 py-6 text-center text-sm text-[var(--color-slate)]">
-                  No pages match &ldquo;{query}&rdquo;.
-                </p>
-              ) : (
-                results.map((entry, i) => (
-                  <button
-                    key={entry.href}
-                    type="button"
-                    onClick={() => go(entry)}
-                    onMouseEnter={() => setActiveIndex(i)}
-                    className={`flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition ${
-                      i === activeIndex
-                        ? "bg-[var(--color-brass)]/15 text-[var(--color-paper)]"
-                        : "text-[var(--color-slate)] hover:bg-white/5"
-                    }`}
-                  >
-                    <span className="flex flex-col">
-                      <span className="font-medium text-[var(--color-paper)]">{entry.label}</span>
-                      <span className="text-xs text-[var(--color-slate)]">
-                        {entry.section} · {entry.href}
-                      </span>
-                    </span>
-                    {i === activeIndex && (
-                      <CornerDownLeft size={14} className="shrink-0 text-[var(--color-brass)]" />
-                    )}
-                  </button>
-                ))
-              )}
-            </div>
-          </div>
+            <X size={20} />
+          </button>
         </div>
-      )}
+
+        <div className="max-h-[55dvh] overflow-y-auto p-2">
+          {results.length === 0 ? (
+            <p className="px-3 py-6 text-muted">
+              {tx("Nothing found for “{query}”. Try a shorter word.", { query })}
+            </p>
+          ) : (
+            results.map((entry, i) => (
+              <button
+                key={entry.href}
+                type="button"
+                onClick={() => go(entry)}
+                onMouseEnter={() => setActiveIndex(i)}
+                className={`flex min-h-12 w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-start ${
+                  i === activeIndex ? "bg-field-strong" : ""
+                }`}
+              >
+                <span className="font-semibold">{tx(entry.label)}</span>
+                <span className="flex items-center gap-2 text-sm text-muted">
+                  {tx(entry.section)}
+                  {i === activeIndex && <CornerDownLeft size={16} className="shrink-0 rtl:-scale-x-100" />}
+                </span>
+              </button>
+            ))
+          )}
+        </div>
+      </Modal>
     </>
   );
 }

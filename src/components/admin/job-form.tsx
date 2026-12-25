@@ -1,109 +1,111 @@
-"use client";
-
-type JobFormValues = {
-  id?: string;
-  title: string;
-  department: string | null;
-  location: string;
-  type: string;
-  description: string;
-  requirements: string | null;
-  active: boolean;
-};
-
-const inputClass =
-  "w-full rounded-lg border border-white/10 bg-white/5 px-4 py-3 text-sm outline-none transition focus:border-[var(--color-brass)]";
-const labelClass = "mb-1.5 block text-xs font-medium text-[var(--color-slate)]";
+import type { Job } from "@prisma/client";
 
 export function JobForm({
   action,
   defaultValues,
 }: {
-  action: (formData: FormData) => void;
-  defaultValues?: Partial<JobFormValues>;
+  action: (formData: FormData) => Promise<void>;
+  defaultValues?: Job;
 }) {
   return (
-    <form action={action} className="glass space-y-5 rounded-2xl p-8">
-      {defaultValues?.id && <input type="hidden" name="id" value={defaultValues.id} />}
+    <form action={action} className="glass grid gap-5 rounded-2xl p-5 sm:p-6">
+      {defaultValues && <input type="hidden" name="id" value={defaultValues.id} />}
 
       <div>
-        <label htmlFor="job-form-title" className={labelClass}>Job title</label>
-        <input id="job-form-title" name="title" required defaultValue={defaultValues?.title} className={inputClass} />
+        <label htmlFor="job-title" className="field-label">
+          Name of the job
+        </label>
+        <input
+          id="job-title"
+          name="title"
+          required
+          minLength={2}
+          maxLength={150}
+          defaultValue={defaultValues?.title}
+          className="input"
+        />
       </div>
 
       <div className="grid gap-5 sm:grid-cols-3">
         <div>
-          <label htmlFor="job-form-department" className={labelClass}>Department (optional)</label>
+          <label htmlFor="job-location" className="field-label">
+            Where
+          </label>
           <input
-            id="job-form-department"
-            name="department"
-            defaultValue={defaultValues?.department ?? undefined}
-            className={inputClass}
-          />
-        </div>
-        <div>
-          <label htmlFor="job-form-location" className={labelClass}>Location</label>
-          <input
-            id="job-form-location"
+            id="job-location"
             name="location"
             required
-            defaultValue={defaultValues?.location ?? "Remote"}
-            className={inputClass}
+            maxLength={100}
+            placeholder="Kaduna"
+            defaultValue={defaultValues?.location}
+            className="input"
           />
         </div>
         <div>
-          <label htmlFor="job-form-type" className={labelClass}>Type</label>
-          <select
-            id="job-form-type"
-            name="type"
-            defaultValue={defaultValues?.type ?? "Full-time"}
-            className={inputClass}
-          >
-            <option value="Full-time" className="bg-[var(--color-ink)]">Full-time</option>
-            <option value="Part-time" className="bg-[var(--color-ink)]">Part-time</option>
-            <option value="Contract" className="bg-[var(--color-ink)]">Contract</option>
+          <label htmlFor="job-type" className="field-label">
+            How much time
+          </label>
+          <select id="job-type" name="type" defaultValue={defaultValues?.type ?? "Full-time"} className="input">
+            <option>Full-time</option>
+            <option>Part-time</option>
+            <option>Contract</option>
           </select>
+        </div>
+        <div>
+          <label htmlFor="job-department" className="field-label">
+            Team (optional)
+          </label>
+          <input
+            id="job-department"
+            name="department"
+            maxLength={100}
+            defaultValue={defaultValues?.department ?? ""}
+            className="input"
+          />
         </div>
       </div>
 
       <div>
-        <label htmlFor="job-form-description" className={labelClass}>Description</label>
+        <label htmlFor="job-description" className="field-label">
+          What the job is
+        </label>
         <textarea
-          id="job-form-description"
+          id="job-description"
           name="description"
           required
+          minLength={10}
           rows={6}
           defaultValue={defaultValues?.description}
-          className={inputClass}
+          className="input"
         />
       </div>
 
       <div>
-        <label htmlFor="job-form-requirements" className={labelClass}>Requirements (optional)</label>
+        <label htmlFor="job-requirements" className="field-label">
+          Who you are looking for (optional)
+        </label>
         <textarea
-          id="job-form-requirements"
+          id="job-requirements"
           name="requirements"
           rows={5}
-          defaultValue={defaultValues?.requirements ?? undefined}
-          className={inputClass}
+          defaultValue={defaultValues?.requirements ?? ""}
+          className="input"
         />
+        <p className="mt-1.5 text-muted">Start a line with a dash to make a list.</p>
       </div>
 
-      <label className="flex items-center gap-2 text-sm">
+      <label className="flex min-h-11 items-center gap-3 font-semibold">
         <input
           type="checkbox"
           name="active"
           defaultChecked={defaultValues?.active ?? true}
-          className="h-4 w-4 accent-[var(--color-brass)]"
+          className="h-5 w-5 accent-accent"
         />
-        Open for applications
+        People can apply for it now
       </label>
 
-      <button
-        type="submit"
-        className="inline-flex items-center gap-2 rounded-full bg-[var(--color-brass)] px-6 py-3 text-sm font-medium text-[var(--color-ink)] transition hover:opacity-90"
-      >
-        {defaultValues?.id ? "Save changes" : "Create posting"}
+      <button type="submit" className="btn btn-action w-fit">
+        {defaultValues ? "Save changes" : "Add the job"}
       </button>
     </form>
   );

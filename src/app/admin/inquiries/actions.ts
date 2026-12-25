@@ -5,6 +5,8 @@ import { revalidatePath } from "next/cache";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { sendBrevoEmail } from "@/lib/brevo";
+import { buildInquiryReplyEmail } from "@/lib/inquiry-reply-email";
+import { studioEmail } from "@/lib/studio-email";
 
 export async function markInquiryHandled(formData: FormData) {
   const session = await auth();
@@ -15,23 +17,9 @@ export async function markInquiryHandled(formData: FormData) {
   const id = formData.get("id");
   if (typeof id !== "string") throw new Error("Missing inquiry id.");
 
-  const inquiry = await prisma.contactMessage.update({ where: { id }, data: { handled: true } });
+  await prisma.contactMessage.update({ where: { id }, data: { handled: true } });
 
-  // If this inquiry's email matches an existing client account, it shows
-  // up in their own dashboard under Inquiries, and they get notified.
-  const matchingUser = await prisma.user.findUnique({ where: { email: inquiry.email } });
-  if (matchingUser) {
-    await prisma.notification.create({
-      data: {
-        userId: matchingUser.id,
-        title: "Your inquiry has been handled",
-        body: "Check the Inquiries tab in your dashboard for details.",
-        link: "/dashboard/inquiries",
-      },
-    });
-  }
-
-  revalidatePath("/admin/inquiries");
+  revalidatePath(`/admin/inquiries/${id}`);
   revalidatePath("/admin/inbox");
 }
 
@@ -43,7 +31,7 @@ const replySchema = z
     attachmentName: z.string().trim().max(200).optional().or(z.literal("")),
   })
   .refine((d) => d.body.length > 0 || !!d.attachmentUrl, {
-    message: "Write something or attach a file.",
+    message: "Write something or add a file first.",
   });
 
 export async function postAdminInquiryReply(formData: FormData) {
@@ -66,37 +54,45 @@ export async function postAdminInquiryReply(formData: FormData) {
   const inquiry = await prisma.contactMessage.findUnique({ where: { id: contactMessageId } });
   if (!inquiry) throw new Error("Inquiry not found.");
 
-  await prisma.inquiryReply.create({
-    data: {
-      contactMessageId,
-      fromAdmin: true,
-      body,
-      attachmentUrl: attachmentUrl || null,
-      attachmentName: attachmentName || null,
-    },
-  });
-
-  // Reply reaches the inquirer by email regardless of whether they have
-  // an account, that's the one channel guaranteed to work for everyone
-  // who's ever filled out the contact form.
+  // Most people write to us without an account, so the email is how they get
+  // the answer. It goes first: if it fails, nothing is saved and we are told.
   if (process.env.BREVO_API_KEY) {
+    const email = buildInquiryReplyEmail({
+      name: inquiry.name,
+      reply: body,
+      attachment: attachmentUrl ? { url: attachmentUrl, name: attachmentName || "Attachment" } : null,
+      originalMessage: inquiry.message,
+    });
     await sendBrevoEmail({
       to: [{ email: inquiry.email, name: inquiry.name }],
-      subject: "Reply to your inquiry",
-      htmlContent: `<p>${body.replace(/\n/g, "<br>")}</p>`,
-      replyTo: process.env.STUDIO_NOTIFICATION_EMAIL,
+      subject: email.subject,
+      htmlContent: email.html,
+      textContent: email.text,
+      replyTo: studioEmail(),
     });
   }
 
-  // If they also have a client account, it shows up in their dashboard
-  // thread too, and they get notified there, satisfying "openable on
-  // both sides."
-  const matchingUser = await prisma.user.findUnique({ where: { email: inquiry.email } });
-  if (matchingUser) {
+  await prisma.contactMessage.update({
+    where: { id: contactMessageId },
+    data: {
+      handled: true,
+      replies: {
+        create: {
+          fromAdmin: true,
+          body,
+          attachmentUrl: attachmentUrl || null,
+          attachmentName: attachmentName || null,
+        },
+      },
+    },
+  });
+
+  // Sent from an account: the reply is on their dashboard as well.
+  if (inquiry.userId) {
     await prisma.notification.create({
       data: {
-        userId: matchingUser.id,
-        title: "Reply to your inquiry",
+        userId: inquiry.userId,
+        title: "We answered your enquiry",
         body: body.length > 120 ? `${body.slice(0, 120)}...` : body,
         link: "/dashboard/inquiries",
       },

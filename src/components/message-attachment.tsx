@@ -1,58 +1,39 @@
-import { FileText, Download } from "lucide-react";
+import { Download, FileText } from "lucide-react";
 import { toDownloadUrl } from "@/lib/cloudinary-download";
+import { T } from "@/lib/i18n/language-context";
 
-function isImage(name: string) {
-  return /\.(jpe?g|png|gif|webp)$/i.test(name);
-}
-function isVideo(name: string) {
-  return /\.(mp4|mov|webm|avi)$/i.test(name);
-}
+const isImage = (name: string) => /\.(jpe?g|png|gif|webp)$/i.test(name);
+const isVideo = (name: string) => /\.(mp4|mov|webm|avi)$/i.test(name);
 
+/** A file somebody sent with a message. */
 export function MessageAttachment({ url, name }: { url: string; name: string }) {
   const downloadUrl = toDownloadUrl(url, name);
 
-  if (isImage(name)) {
+  if (!isImage(name) && !isVideo(name)) {
     return (
-      <div className="mt-2">
-        <a href={url} target="_blank" rel="noopener noreferrer" className="block">
-          {/* eslint-disable-next-line @next/next/no-img-element -- remote Cloudinary URL, size varies per upload */}
-          <img src={url} alt={name} className="max-h-48 rounded-lg border border-white/10 object-cover" />
-        </a>
-        <a
-          href={downloadUrl}
-          className="mt-1 inline-flex items-center gap-1 text-[10px] text-[var(--color-slate)] hover:text-[var(--color-brass)]"
-        >
-          <Download size={11} /> Download
-        </a>
-      </div>
-    );
-  }
-
-  if (isVideo(name)) {
-    return (
-      <div className="mt-2">
-        <video controls className="max-h-48 rounded-lg border border-white/10">
-          <source src={url} />
-        </video>
-        <a
-          href={downloadUrl}
-          className="mt-1 block w-fit text-[10px] text-[var(--color-slate)] hover:text-[var(--color-brass)]"
-        >
-          <span className="inline-flex items-center gap-1">
-            <Download size={11} /> Download
-          </span>
-        </a>
-      </div>
+      <a href={downloadUrl} className="link mt-2 flex w-fit max-w-full min-h-11 items-center gap-2">
+        <FileText size={18} className="shrink-0" aria-hidden="true" />
+        <span className="truncate">{name}</span>
+      </a>
     );
   }
 
   return (
-    <a
-      href={downloadUrl}
-      className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-[var(--color-brass)] underline underline-offset-4"
-    >
-      <FileText size={13} /> {name}
-      <Download size={12} />
-    </a>
+    <div className="mt-2">
+      {isImage(name) ? (
+        <a href={url} target="_blank" rel="noopener noreferrer" className="block w-fit">
+          {/* eslint-disable-next-line @next/next/no-img-element -- remote Cloudinary URL, size varies per upload */}
+          <img src={url} alt={name} className="max-h-56 rounded-xl border border-line object-contain" />
+        </a>
+      ) : (
+        <video controls className="max-h-56 rounded-xl border border-line">
+          <source src={url} />
+        </video>
+      )}
+      <a href={downloadUrl} className="link inline-flex min-h-11 items-center gap-2">
+        <Download size={16} aria-hidden="true" />
+        <T>Download</T>
+      </a>
+    </div>
   );
 }

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
+import { mayOpenBooking } from "@/lib/my-bookings";
 import { prisma } from "@/lib/prisma";
 
 // Older links (client dashboard, saved emails) point here. Signed-in owners
@@ -17,13 +18,12 @@ export async function GET(
   const { bookingId } = await params;
   const booking = await prisma.booking.findUnique({
     where: { id: bookingId },
-    select: { invoiceToken: true, userId: true, email: true },
+    select: { invoiceToken: true },
   });
   if (!booking) return NextResponse.json({ error: "Not found." }, { status: 404 });
 
-  const isOwner = booking.userId === session.user.id || booking.email === session.user.email;
   const isStaff = session.user.role === "ADMIN" || session.user.role === "STAFF";
-  if (!isOwner && !isStaff) {
+  if (!isStaff && !(await mayOpenBooking(session.user.id, bookingId))) {
     return NextResponse.json({ error: "Not authorized." }, { status: 403 });
   }
 

@@ -19,21 +19,50 @@ const MYMEMORY_LANG_MAP: Record<LanguageCode, string> = {
 // now, not the final one.
 const cache = new Map<string, string>();
 
+// One request may hold at most 500 bytes. Longer text is sent sentence by
+// sentence, otherwise the service answers with an error message in the place
+// of the translation.
+const MAX_BYTES = 480;
+const bytes = (text: string) => new TextEncoder().encode(text).length;
+
+function pieces(text: string): string[] {
+  const parts: string[] = [];
+  for (const sentence of text.split(/(?<=[.!?:;])\s+/)) {
+    const last = parts[parts.length - 1];
+    if (last && bytes(`${last} ${sentence}`) <= MAX_BYTES) parts[parts.length - 1] = `${last} ${sentence}`;
+    else parts.push(sentence);
+  }
+  return parts;
+}
+
+async function askService(text: string, target: string): Promise<string> {
+  const url = `${MYMEMORY_URL}?q=${encodeURIComponent(text)}&langpair=en|${target}`;
+  const res = await fetch(url, { next: { revalidate: 604800 } }); // cache 7 days
+  const data = res.ok ? await res.json() : null;
+  const translated = data?.responseData?.translatedText;
+  // Limits and warnings arrive as a normal answer with another status.
+  if (typeof translated !== "string" || !translated || Number(data.responseStatus) !== 200 || /^MYMEMORY WARNING/i.test(translated)) {
+    throw new Error(String(data?.responseDetails || `status ${res.status}`));
+  }
+  return translated;
+}
+
+async function translateLine(line: string, target: string): Promise<string> {
+  // Keep a list marker out of the translation, so the page still sees a list.
+  const [, marker, text] = line.match(/^(\s*(?:[-•*]\s+)?)(.*)$/) ?? ["", "", line];
+  if (!text.trim()) return line;
+  const key = `${target}:${text}`;
+  const cached = cache.get(key);
+  if (cached) return marker + cached;
+  const translated = (await Promise.all(pieces(text).map((part) => askService(part, target)))).join(" ");
+  cache.set(key, translated);
+  return marker + translated;
+}
+
 async function translateOne(text: string, target: string): Promise<string> {
   if (!text.trim()) return text;
-  const cacheKey = `${target}:${text}`;
-  const cached = cache.get(cacheKey);
-  if (cached) return cached;
-
   try {
-    const url = `${MYMEMORY_URL}?q=${encodeURIComponent(text)}&langpair=en|${target}`;
-    const res = await fetch(url, { next: { revalidate: 604800 } }); // cache 7 days
-    if (!res.ok) return text;
-    const data = await res.json();
-    const translated = data?.responseData?.translatedText;
-    if (typeof translated !== "string" || !translated) return text;
-    cache.set(cacheKey, translated);
-    return translated;
+    return (await Promise.all(text.split("\n").map((line) => translateLine(line, target)))).join("\n");
   } catch (err) {
     console.error("[translate-content] live translation failed, showing original", err);
     return text;

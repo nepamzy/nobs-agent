@@ -1,326 +1,204 @@
+import type { Metadata } from "next";
+import { CheckCircle2, Download } from "lucide-react";
 import { auth } from "@/auth";
-import { prisma } from "@/lib/prisma";
-import { getSiteUrl, getReferralWhatsAppChannelUrl } from "@/lib/env";
-import { tierProgress } from "@/lib/referral-tier";
-import { getReferralProgramSettings } from "@/lib/referral-program-settings";
-import { ReferralLinkCopy } from "@/components/referral-link-copy";
+import { CopyLink } from "@/components/copy-link";
+import { WhatsAppIcon } from "@/components/icons/whatsapp-icon";
 import { PayoutDetailsForm } from "@/components/payout-details-form";
-import { CheckCircle2, FileDown, MessageCircle } from "lucide-react";
+import { siteBase } from "@/lib/email-layout";
+import { getReferralWhatsAppChannelUrl } from "@/lib/env";
+import { prisma } from "@/lib/prisma";
+import { getReferralProgramSettings } from "@/lib/referral-program-settings";
+import { tierProgress } from "@/lib/referral-tier";
 
-const statusLabels: Record<string, string> = {
-  PENDING: "Pending",
-  CONVERTED: "Converted",
-  DISQUALIFIED: "Disqualified",
+export const metadata: Metadata = { title: "Partner" };
+
+const naira = (kobo: number) => `₦${(kobo / 100).toLocaleString("en-NG")}`;
+
+const stages: Record<string, string> = {
+  PENDING: "Signed up, has not paid yet",
+  CONVERTED: "Paying client",
+  DISQUALIFIED: "Does not count",
 };
 
-const statusColors: Record<string, string> = {
-  PENDING: "text-[var(--color-slate)]",
-  CONVERTED: "text-emerald-400",
-  DISQUALIFIED: "text-red-400",
-};
-
-function fetchPartnerData(userId: string) {
-  return prisma.referralPartner.findUnique({
-    where: { userId },
-    include: {
-      referrals: {
-        include: {
-          referredUser: {
-            select: {
-              id: true,
-              name: true,
-              email: true,
-              bookings: {
-                select: { id: true, status: true, agreedAmount: true, amountPaid: true },
+export default async function PartnerPage() {
+  const session = await auth();
+  const [partner, settings] = await Promise.all([
+    prisma.referralPartner.findUnique({
+      where: { userId: session!.user.id },
+      include: {
+        referrals: {
+          include: {
+            referredUser: {
+              select: {
+                name: true,
+                bookings: { select: { id: true, status: true, agreedAmount: true, amountPaid: true } },
               },
             },
+            commissions: true,
           },
-          commissions: true,
+          orderBy: { createdAt: "desc" },
         },
-        orderBy: { createdAt: "desc" },
-      },
-      // Override commissions earned off people THIS partner recruited —
-      // these live on a referral that belongs to someone else entirely
-      // (see ReferralCommission.recipientPartnerId), so they'd never show
-      // up via `referrals` above no matter how deep that include goes.
-      overrideCommissions: true,
-      // For the Tracking section: every partner THIS partner directly
-      // recruited, and each one's own direct client referrals — one level
-      // only, matching the same "direct recruit only" rule the override
-      // itself follows. A recruit's own recruits are never walked here.
-      recruits: {
-        include: {
-          user: { select: { name: true } },
-          referrals: { include: { referredUser: { select: { name: true } } } },
+        // Earned on clients of the partners this partner brought in. Those
+        // rows belong to the other partner, so `referrals` never has them.
+        overrideCommissions: true,
+        recruits: {
+          include: {
+            user: { select: { name: true } },
+            referrals: { select: { id: true, referredUser: { select: { name: true } } } },
+          },
         },
       },
-    },
-  });
-}
-
-async function getPartnerData(userId: string) {
-  try {
-    const partner = await fetchPartnerData(userId);
-    return { partner, connected: true };
-  } catch (err) {
-    console.error("[partner/dashboard] getPartnerData failed", err);
-    return { partner: null, connected: false };
-  }
-}
-
-function formatNaira(kobo: number) {
-  return `₦${(kobo / 100).toLocaleString("en-NG")}`;
-}
-
-export default async function PartnerDashboardPage() {
-  const session = await auth();
-  const { partner, connected } = await getPartnerData(session!.user.id);
-
-  if (!connected) {
-    return (
-      <div className="glass rounded-2xl p-8 text-sm text-[var(--color-slate)]">
-        Not connected to a database right now — try again shortly.
-      </div>
-    );
-  }
+    }),
+    getReferralProgramSettings(),
+  ]);
 
   if (!partner) {
     return (
-      <div className="glass rounded-2xl p-8 text-sm text-[var(--color-slate)]">
-        No partner profile found for this account.
-      </div>
+      <p className="glass rounded-2xl p-6 text-muted">
+        This account has no partner profile. Write to us and we will look into it.
+      </p>
     );
   }
 
-  const referralLink = `${getSiteUrl()}/signup?ref=${partner.referralCode}`;
-  const recruitLink = `${getSiteUrl()}/partner/signup?ref=${partner.referralCode}`;
-  const progress = tierProgress(partner.paidReferralCount);
-  const programSettings = await getReferralProgramSettings();
+  const { inBonusTier, referralsUntilNextBonus: left } = tierProgress(partner.paidReferralCount);
+  const commissions = [...partner.referrals.flatMap((r) => r.commissions), ...partner.overrideCommissions];
+  const sum = (rows: { amount: number }[]) => rows.reduce((total, row) => total + row.amount, 0);
+  const earned = sum(commissions);
+  const paidOut = sum(commissions.filter((c) => c.paidOut));
+  const recruitsOpen = settings.multiLevelReferralsEnabled;
 
-  const convertedReferrals = partner.referrals.filter((r) => r.status === "CONVERTED");
-  const allCommissions = [...partner.referrals.flatMap((r) => r.commissions), ...partner.overrideCommissions];
-  const totalEarned = allCommissions.reduce((sum, c) => sum + c.amount, 0);
-  const totalPaidOut = allCommissions.filter((c) => c.paidOut).reduce((sum, c) => sum + c.amount, 0);
-  const totalPending = totalEarned - totalPaidOut;
+  const numbers = [
+    { label: "earned so far", value: naira(earned) },
+    { label: "still to be paid to you", value: naira(earned - paidOut) },
+    { label: "people signed up", value: partner.referrals.length },
+    { label: "became paying clients", value: partner.referrals.filter((r) => r.status === "CONVERTED").length },
+  ];
 
   return (
-    <div>
-      <div className="glass rounded-2xl p-6">
-        <p className="mb-3 text-xs uppercase tracking-wider text-[var(--color-slate)]">
-          Your referral link
-        </p>
-        <ReferralLinkCopy link={referralLink} />
-        <p className="mt-3 text-xs text-[var(--color-slate)]">
-          Anyone who signs up through this link and becomes a paying client earns you commission —
-          {" "}{progress.inBonusTier ? "you're currently in the 20% bonus tier." : `${progress.referralsUntilNextBonus} more paid referral${progress.referralsUntilNextBonus === 1 ? "" : "s"} until your next 20% bonus tier.`}
-        </p>
-        <div className="mt-4 flex flex-wrap gap-4">
-          <a
-            href="/api/partner/agreement"
-            className="inline-flex items-center gap-2 text-xs text-[var(--color-brass)] underline underline-offset-4"
-          >
-            <FileDown size={13} /> Download your Referral Partner Agreement
-          </a>
-          <a
-            href={getReferralWhatsAppChannelUrl()}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 text-xs text-[var(--color-brass)] underline underline-offset-4"
-          >
-            <MessageCircle size={13} /> Join the Partner WhatsApp Channel
-          </a>
-        </div>
-      </div>
+    <div className="grid gap-6">
+      <h1 className="display-md">Hello, {session!.user.name?.trim().split(/\s+/)[0]}</h1>
 
-      {programSettings.multiLevelReferralsEnabled && (
-        <div className="glass mt-6 rounded-2xl p-6">
-          <p className="mb-3 text-xs uppercase tracking-wider text-[var(--color-slate)]">
-            Recruit another referral partner
-          </p>
-          <ReferralLinkCopy link={recruitLink} />
-          <p className="mt-3 text-xs text-[var(--color-slate)]">
-            Anyone who signs up as a referral partner through this link is yours — every base-tier
-            commission they earn from a client THEY bring in also earns you a 5% override,
-            automatically. This only ever looks one level: you never earn anything off someone
-            they go on to recruit.
-          </p>
-        </div>
-      )}
-
-      <div className="glass mt-6 rounded-2xl p-6">
-        <p className="mb-3 text-xs uppercase tracking-wider text-[var(--color-slate)]">
-          Payout details
+      <section className="on-brand rounded-2xl p-5 sm:p-7">
+        <h2 className="text-xl font-bold">Your link</h2>
+        <p className="mt-1 mb-4 max-w-[62ch] text-muted">
+          You earn on every payment of a client who signs up through it.{" "}
+          {inBonusTier
+            ? "Your next one pays 20%."
+            : `After ${left} more paying ${left === 1 ? "client" : "clients"}, your rate goes up to 20%.`}
         </p>
+        <CopyLink link={`${siteBase()}/signup?ref=${partner.referralCode}`} label="Your link for clients" />
+      </section>
+
+      <ul className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        {numbers.map((number) => (
+          <li key={number.label} className="glass rounded-2xl p-5">
+            <p className="text-2xl font-bold break-words tabular-nums sm:text-3xl">{number.value}</p>
+            <p className="text-muted">{number.label}</p>
+          </li>
+        ))}
+      </ul>
+
+      <section className="glass rounded-2xl p-5 sm:p-7">
+        <h2 className="mb-4 text-xl font-bold">People you brought</h2>
+        {partner.referrals.length === 0 ? (
+          <p className="text-muted">Nobody yet. Send your link to one person who runs a business.</p>
+        ) : (
+          <ul className="divide-y divide-line">
+            {partner.referrals.map((referral) => {
+              const { name, bookings } = referral.referredUser;
+              const agreed = bookings.find((b) => b.status === "CONFIRMED" && b.agreedAmount);
+              const own = sum(referral.commissions);
+              const open = sum(referral.commissions.filter((c) => !c.paidOut));
+              return (
+                <li key={referral.id} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 py-4">
+                  <div>
+                    <p className="text-lg font-bold">{name}</p>
+                    <p className="text-muted">
+                      {stages[referral.status]}
+                      {referral.commissionRatePercent && `, you earn ${referral.commissionRatePercent}%`}
+                    </p>
+                    {agreed && (
+                      <a
+                        href={`/api/bookings/${agreed.id}/agreement`}
+                        className="link inline-flex min-h-11 items-center gap-2"
+                      >
+                        <Download size={18} aria-hidden="true" />
+                        Agreement
+                      </a>
+                    )}
+                  </div>
+                  <div className="sm:text-end">
+                    <p className="text-lg font-bold tabular-nums">{naira(own)}</p>
+                    <p className="text-muted">
+                      {own === 0 ? "nothing earned yet" : open === 0 ? "paid out to you" : `${naira(open)} still to come`}
+                    </p>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      <section className="glass rounded-2xl p-5 sm:p-7">
+        <h2 className="mb-2 text-xl font-bold">Where your money goes</h2>
         {partner.paystackSubaccountCode ? (
-          <div className="flex items-center gap-2 text-sm text-[var(--color-slate)]">
-            <CheckCircle2 size={16} className="text-emerald-400" />
-            Base commission pays out automatically to {partner.accountName} — bonus-tier commission
-            is still paid manually.
-          </div>
+          <p className="flex items-start gap-2.5">
+            <CheckCircle2 size={22} aria-hidden="true" className="shrink-0 text-good" />
+            <span>
+              Your 10% goes to the account of {partner.accountName} by itself. We send the extra of the 20% rate by
+              hand.
+            </span>
+          </p>
         ) : (
           <>
-            <p className="mb-4 text-sm text-[var(--color-slate)]">
-              Add your bank details once, and your base commission pays straight into your account
-              automatically from now on — no waiting on a manual transfer.
+            <p className="mb-5 max-w-[62ch] text-muted">
+              Add your bank account once, and your 10% arrives by itself each time a client pays.
             </p>
             <PayoutDetailsForm />
           </>
         )}
-      </div>
+      </section>
 
-      <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="glass rounded-2xl p-6">
-          <p className="text-xs uppercase tracking-wider text-[var(--color-slate)]">Total referrals</p>
-          <p className="mt-2 font-[family-name:var(--font-mono)] text-3xl text-[var(--color-brass)]">
-            {partner.referrals.length}
+      {recruitsOpen && (
+        <section className="glass rounded-2xl p-5 sm:p-7">
+          <h2 className="mb-1 text-xl font-bold">Bring another partner</h2>
+          <p className="mb-4 max-w-[62ch] text-muted">
+            When someone becomes a partner through this link, you also earn 5% on the clients they bring at the basic
+            rate. It stops there: you earn nothing on partners they bring in themselves.
           </p>
-        </div>
-        <div className="glass rounded-2xl p-6">
-          <p className="text-xs uppercase tracking-wider text-[var(--color-slate)]">Paid referrals</p>
-          <p className="mt-2 font-[family-name:var(--font-mono)] text-3xl text-[var(--color-brass)]">
-            {convertedReferrals.length}
-          </p>
-        </div>
-        <div className="glass rounded-2xl p-6">
-          <p className="text-xs uppercase tracking-wider text-[var(--color-slate)]">Total earned</p>
-          <p className="mt-2 break-words font-[family-name:var(--font-mono)] text-3xl text-[var(--color-brass)]">
-            {formatNaira(totalEarned)}
-          </p>
-        </div>
-        <div className="glass rounded-2xl p-6">
-          <p className="text-xs uppercase tracking-wider text-[var(--color-slate)]">Pending payout</p>
-          <p className="mt-2 break-words font-[family-name:var(--font-mono)] text-3xl text-[var(--color-brass)]">
-            {formatNaira(totalPending)}
-          </p>
-        </div>
-      </div>
-
-      {programSettings.multiLevelReferralsEnabled && (
-        <div className="glass mt-6 rounded-2xl p-6">
-          <h2 className="mb-1 font-[family-name:var(--font-display)] text-lg font-medium">
-            Tracking
-          </h2>
-          <p className="mb-4 text-xs text-[var(--color-slate)]">
-            {partner.referrals.length + partner.recruits.reduce((sum, r) => sum + r.referrals.length, 0)}{" "}
-            client{partner.referrals.length + partner.recruits.reduce((sum, r) => sum + r.referrals.length, 0) === 1 ? "" : "s"}{" "}
-            tracked across everyone you&apos;ve directly referred.
-          </p>
-
-          {partner.referrals.length === 0 && partner.recruits.every((r) => r.referrals.length === 0) ? (
-            <p className="text-sm text-[var(--color-slate)]">Nothing to show yet.</p>
-          ) : (
-            <div className="space-y-5">
-              {partner.referrals.length > 0 && (
-                <div>
-                  <p className="mb-2 text-xs font-medium uppercase tracking-wider text-[var(--color-brass)]">
-                    My Clients ({partner.referrals.length})
-                  </p>
-                  <ul className="space-y-1 text-sm">
-                    {partner.referrals.map((r) => {
-                      const confirmedBooking = r.referredUser.bookings.find(
-                        (b) => b.status === "CONFIRMED" && b.agreedAmount
-                      );
-                      return (
-                        <li key={r.id} className="flex items-center justify-between gap-3 text-[var(--color-paper)]">
-                          <span>{r.referredUser.name}</span>
-                          {confirmedBooking && (
-                            <a
-                              href={`/api/bookings/${confirmedBooking.id}/agreement`}
-                              className="inline-flex items-center gap-1 text-xs text-[var(--color-brass)] underline underline-offset-4"
-                            >
-                              <FileDown size={11} /> Agreement
-                            </a>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-              )}
+          <CopyLink link={`${siteBase()}/partner/signup?ref=${partner.referralCode}`} label="Your link for partners" />
+          {partner.recruits.some((recruit) => recruit.referrals.length > 0) && (
+            <ul className="mt-5 grid gap-3 border-t border-line pt-5">
               {partner.recruits
-                .filter((r) => r.referrals.length > 0)
+                .filter((recruit) => recruit.referrals.length > 0)
                 .map((recruit) => (
-                  <div key={recruit.id}>
-                    <p className="mb-2 text-xs font-medium uppercase tracking-wider text-[var(--color-brass)]">
-                      {recruit.user.name} ({recruit.referrals.length})
+                  <li key={recruit.id}>
+                    <p className="font-bold">{recruit.user.name}</p>
+                    <p className="text-muted">
+                      brought {recruit.referrals.map((r) => r.referredUser.name).join(", ")}
                     </p>
-                    <ul className="space-y-1 text-sm">
-                      {recruit.referrals.map((r) => (
-                        <li key={r.id} className="text-[var(--color-paper)]">
-                          {r.referredUser.name}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
+                  </li>
                 ))}
-            </div>
+            </ul>
           )}
-        </div>
+        </section>
       )}
 
-      <div className="glass mt-8 rounded-2xl p-6">
-        <h2 className="mb-4 font-[family-name:var(--font-display)] text-lg font-medium">
-          Your referrals
-        </h2>
-
-        {partner.referrals.length === 0 ? (
-          <p className="text-sm text-[var(--color-slate)]">
-            No referrals yet — share your link above to get started.
-          </p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] text-left text-sm">
-              <thead>
-                <tr className="border-b border-[var(--color-line)] text-xs uppercase tracking-wider text-[var(--color-slate)]">
-                  <th className="pb-3 pr-4 font-medium">Name</th>
-                  <th className="pb-3 pr-4 font-medium">Status</th>
-                  <th className="pb-3 pr-4 font-medium">Total paid</th>
-                  <th className="pb-3 pr-4 font-medium">Rate</th>
-                  <th className="pb-3 pr-4 font-medium">Commission earned</th>
-                  <th className="pb-3 font-medium">Payout status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {partner.referrals.map((referral) => {
-                  const totalPaidByClient = referral.referredUser.bookings.reduce(
-                    (sum, b) => sum + b.amountPaid,
-                    0
-                  );
-                  const commissionEarned = referral.commissions.reduce((sum, c) => sum + c.amount, 0);
-                  const commissionPaidOut = referral.commissions.every((c) => c.paidOut) && referral.commissions.length > 0;
-                  const commissionPartiallyPaid = !commissionPaidOut && referral.commissions.some((c) => c.paidOut);
-
-                  return (
-                    <tr key={referral.id} className="border-b border-[var(--color-line)] last:border-0">
-                      <td className="py-3 pr-4">{referral.referredUser.name}</td>
-                      <td className={`py-3 pr-4 ${statusColors[referral.status]}`}>
-                        {statusLabels[referral.status]}
-                      </td>
-                      <td className="py-3 pr-4 font-[family-name:var(--font-mono)]">
-                        {formatNaira(totalPaidByClient)}
-                      </td>
-                      <td className="py-3 pr-4">
-                        {referral.commissionRatePercent ? `${referral.commissionRatePercent}%` : "—"}
-                      </td>
-                      <td className="py-3 pr-4 font-[family-name:var(--font-mono)] text-[var(--color-brass)]">
-                        {formatNaira(commissionEarned)}
-                      </td>
-                      <td className="py-3 text-xs text-[var(--color-slate)]">
-                        {commissionEarned === 0
-                          ? "—"
-                          : commissionPaidOut
-                            ? "Paid out"
-                            : commissionPartiallyPaid
-                              ? "Partially paid"
-                              : "Pending"}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
+      <div className="flex flex-wrap gap-x-7">
+        <a href="/api/partner/agreement" className="link inline-flex min-h-11 items-center gap-2">
+          <Download size={18} aria-hidden="true" />
+          Your signed agreement
+        </a>
+        <a
+          href={getReferralWhatsAppChannelUrl()}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="link inline-flex min-h-11 items-center gap-2"
+        >
+          <WhatsAppIcon size={18} />
+          The partners’ WhatsApp channel
+        </a>
       </div>
     </div>
   );

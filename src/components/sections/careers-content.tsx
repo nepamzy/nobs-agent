@@ -2,83 +2,51 @@
 
 import Link from "next/link";
 import { PageHeader } from "@/components/page-header";
-import { ArrowUpRight, Briefcase } from "lucide-react";
 import { useLanguage } from "@/lib/i18n/language-context";
 
-type Role = {
-  id: string;
-  title: string;
-  department: string | null;
-  location: string;
-  type: string;
-};
+type Role = { id: string; title: string; department: string | null; location: string; type: string };
 
 export function CareersContent({ roles }: { roles: Role[] }) {
-  const { t } = useLanguage();
-
+  const { tx } = useLanguage();
   return (
-    <div>
-      <PageHeader eyebrow={t("nav_careers")} title={t("careers_title")} description={t("careers_desc")} />
-
-      <div className="mx-auto max-w-2xl px-6">
-        <p className="text-xs uppercase tracking-wider text-[var(--color-slate)]">{t("careers_path_title")}</p>
-        <div className="mt-4 grid gap-4">
-          <Link
-            href="/careers/worker"
-            className="glass group flex flex-col gap-3 rounded-xl p-5 transition hover:border-[var(--color-brass)]/50"
-          >
-            <div className="flex items-center gap-3">
-              <Briefcase size={16} className="shrink-0 text-[var(--color-slate)]" />
-              <p className="font-medium">{t("careers_path_worker")}</p>
-            </div>
-            <p className="text-xs text-[var(--color-slate)]">{t("careers_path_worker_desc")}</p>
-            <span className="mt-1 inline-flex w-fit items-center gap-1.5 rounded-full border border-[var(--color-line)] px-3 py-1.5 text-xs font-medium transition group-hover:border-[var(--color-brass)]">
-              {t("careers_path_worker_cta")}
-              <ArrowUpRight size={12} />
-            </span>
-          </Link>
-        </div>
-      </div>
-
-      <div className="mx-auto max-w-2xl px-6 pb-24">
-        {roles.length === 0 ? (
-          <div className="glass mt-8 rounded-2xl p-8 text-center">
-            <p className="text-sm text-[var(--color-slate)]">{t("careers_empty")}</p>
-            <Link
-              href="/contact"
-              className="mt-6 inline-flex rounded-full bg-[var(--color-brass)] px-6 py-3 text-sm font-medium text-[var(--color-ink)] transition hover:opacity-90"
-            >
-              {t("careers_introduce")}
-            </Link>
-          </div>
-        ) : (
-          <ul className="mt-8 space-y-3">
+    <>
+      <PageHeader
+        tone="brand"
+        title={tx("Work with us")}
+        lead={tx("Every open role is on this page. If yours isn’t here, leave your details and we look at them first when something opens.")}
+      />
+      <div className="wrap section">
+        {roles.length > 0 ? (
+          <ul className="border-t-2 border-fg">
             {roles.map((role) => (
-              <li key={role.id}>
+              <li key={role.id} className="border-b border-line">
                 <Link
                   href={`/careers/${role.id}`}
-                  className="glass group flex items-center justify-between rounded-xl px-5 py-4 transition hover:border-[var(--color-brass)]/50"
+                  className="grid gap-1 py-6 lg:grid-cols-[1.6fr_1fr_auto] lg:items-center lg:gap-10 hover:[&_h2]:underline"
                 >
-                  <div className="flex items-center gap-3">
-                    <Briefcase size={16} className="shrink-0 text-[var(--color-brass)]" />
-                    <div>
-                      <p className="font-medium">{role.title}</p>
-                      <p className="text-xs text-[var(--color-slate)]">
-                        {role.department ? `${role.department} \u00b7 ` : ""}
-                        {role.location} {"\u00b7"} {role.type}
-                      </p>
-                    </div>
-                  </div>
-                  <ArrowUpRight
-                    size={16}
-                    className="shrink-0 text-[var(--color-slate)] transition group-hover:translate-x-1 group-hover:-translate-y-1 group-hover:text-[var(--color-brass)]"
-                  />
+                  <h2 className="text-2xl leading-snug font-bold decoration-2 underline-offset-4">{role.title}</h2>
+                  <p className="text-muted">{[role.department, role.location, role.type].filter(Boolean).join(", ")}</p>
+                  <span className="link mt-2 justify-self-start lg:mt-0">{tx("See the role")}</span>
                 </Link>
               </li>
             ))}
           </ul>
+        ) : (
+          <p className="lead">{tx("There is no open role today.")}</p>
         )}
+
+        <div className="mt-14 flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+          <div>
+            <h2 className="text-2xl font-bold">{tx("Don’t see your role?")}</h2>
+            <p className="mt-2 max-w-[56ch] text-muted">
+              {tx("Developers, designers and anyone who builds technical work can leave a CV with us.")}
+            </p>
+          </div>
+          <Link href="/careers/worker" className="btn btn-line self-start lg:self-auto">
+            {tx("Leave your details")}
+          </Link>
+        </div>
       </div>
-    </div>
+    </>
   );
 }

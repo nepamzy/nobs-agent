@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
+import { mayOpenBooking } from "@/lib/my-bookings";
 import { prisma } from "@/lib/prisma";
 import { generateClientAgreementPdf } from "@/lib/client-agreement-pdf";
 
@@ -36,11 +37,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       })
     : null;
 
-  const isOwner = booking.userId === session.user.id || booking.email === session.user.email;
   const isStaff = session.user.role === "ADMIN" || session.user.role === "STAFF";
   const isReferringPartner = referral?.partner.userId === session.user.id;
 
-  if (!isOwner && !isStaff && !isReferringPartner) {
+  if (!isStaff && !isReferringPartner && !(await mayOpenBooking(session.user.id, id))) {
     return NextResponse.json({ error: "Not authorized." }, { status: 403 });
   }
 

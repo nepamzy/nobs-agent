@@ -155,6 +155,7 @@ export async function generateClientAgreementPdf(params: ClientAgreementParams):
     day: "numeric",
     hour: "numeric",
     minute: "2-digit",
+    timeZone: "UTC",
   });
 
   const infoLines = [
@@ -175,7 +176,7 @@ export async function generateClientAgreementPdf(params: ClientAgreementParams):
   cursor = drawParagraph(
     doc,
     cursor,
-    'This Client Service Agreement ("Agreement") confirms the terms of the project above, agreed between NOBS AGENT and the Client named above, and incorporates by reference the Terms and Conditions (nobs-agent.site/terms) accepted by the Client at the time of booking.',
+    'This Client Service Agreement ("Agreement") confirms the terms of the project above, agreed between NOBS AGENT and the Client named above, and incorporates by reference the Terms and Conditions on the NOBS AGENT website, accepted by the Client at the time of booking.',
     font,
     10
   );

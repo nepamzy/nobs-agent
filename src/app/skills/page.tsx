@@ -1,63 +1,73 @@
-import type { Metadata } from "next";
 import { PageHeader } from "@/components/page-header";
-import { RevealItem } from "@/components/reveal-item";
+import { T } from "@/lib/i18n/language-context";
+import { pageMeta } from "@/lib/page-meta";
 
-export const metadata: Metadata = {
-  title: "Skills",
-  description: "The actual tools NOBS AGENT builds with, day to day.",
-  alternates: {
-    canonical: "/skills",
+export const metadata = pageMeta({
+  title: "Tools we build with",
+  description:
+    "The tools NOBS AGENT builds with: Next.js, React, TypeScript, PostgreSQL, Paystack, Flutterwave and more, and what each one does for you.",
+  path: "/skills",
+});
+
+const groups = [
+  {
+    title: "What people see and tap",
+    why: "Pages that open fast, even on a small phone with a weak signal.",
+    tools: ["Next.js", "React", "TypeScript", "Tailwind CSS", "Framer Motion"],
   },
-};
-
-const stack = [
-  { name: "Next.js", tag: "N", color: "#0a0a0a", text: "#ffffff" },
-  { name: "TypeScript", tag: "TS", color: "#3178c6", text: "#ffffff" },
-  { name: "Tailwind CSS", tag: "TW", color: "#0ea5b7", text: "#ffffff" },
-  { name: "React", tag: "R", color: "#149eca", text: "#ffffff" },
-  { name: "React Three Fiber", tag: "R3F", color: "#1f2937", text: "#3ed6c4" },
-  { name: "Framer Motion", tag: "FM", color: "#e11d48", text: "#ffffff" },
-  { name: "Prisma", tag: "PR", color: "#0f172a", text: "#38bdf8" },
-  { name: "PostgreSQL", tag: "PG", color: "#336791", text: "#ffffff" },
-  { name: "Neon", tag: "NE", color: "#00e599", text: "#0a0a0a" },
-  { name: "Auth.js", tag: "AU", color: "#4a4a4a", text: "#ffffff" },
-  { name: "Cloudinary", tag: "CL", color: "#3448c5", text: "#ffffff" },
-  { name: "Paystack", tag: "PS", color: "#00c3f7", text: "#0a0a0a" },
-  { name: "Flutterwave", tag: "FW", color: "#f5a623", text: "#0a0a0a" },
-  { name: "Brevo", tag: "BR", color: "#0b996e", text: "#ffffff" },
-  { name: "Vercel", tag: "▲", color: "#000000", text: "#ffffff" },
-  { name: "Git", tag: "GIT", color: "#f1502f", text: "#ffffff" },
-  { name: "AI", tag: "AI", color: "#e4b343", text: "#0a0a0a" },
+  {
+    title: "Where your records live",
+    why: "A real database, backed up, that you own and can take with you.",
+    tools: ["PostgreSQL", "Prisma", "Neon"],
+  },
+  {
+    title: "How you get paid",
+    why: "Card, transfer and USSD in Naira, and other currencies from abroad.",
+    tools: ["Paystack", "Flutterwave"],
+  },
+  {
+    title: "Sign-in, files and email",
+    why: "Everyone has their own sign-in and sees only what is theirs.",
+    tools: ["Auth.js", "Cloudinary", "Brevo"],
+  },
+  {
+    title: "Assistants and automation",
+    why: "Answers customers from your own information, and hands over when it should.",
+    tools: ["AI"],
+  },
+  {
+    title: "Where it runs",
+    why: "Every change is recorded, and we can go back a step if something breaks.",
+    tools: ["Vercel", "Git"],
+  },
 ];
 
 export default function SkillsPage() {
   return (
-    <div>
+    <>
       <PageHeader
-        eyebrow="Tech stack"
-        title="Tools we work with"
-        description="A focused set of tools used to ship real, working systems, not a buzzword list. Everything here is something NOBS AGENT actually builds with, on this platform included."
+        title={<T>Tools we work with</T>}
+        lead={<T>A small set we know well, and what each part does for you.</T>}
       />
-
-      <div className="mx-auto max-w-4xl px-6 pt-8 pb-20">
-      <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
-        {stack.map((t, i) => (
-          <RevealItem
-            key={t.name}
-            index={i}
-            className="glass flex flex-col items-center gap-3 rounded-2xl p-5 text-center"
-          >
-            <div
-              className="flex h-14 w-14 items-center justify-center rounded-xl font-[family-name:var(--font-mono)] text-sm font-bold"
-              style={{ backgroundColor: t.color, color: t.text }}
-            >
-              {t.tag}
+      <div className="wrap pb-[clamp(3rem,2rem+4vw,6rem)]">
+        {groups.map((group) => (
+          <section key={group.title} className="grid gap-5 border-b border-line py-9 lg:grid-cols-[1fr_1.4fr] lg:gap-16">
+            <div>
+              <h2 className="text-2xl font-bold">
+                <T>{group.title}</T>
+              </h2>
+              <p className="mt-2 max-w-[44ch] text-muted">
+                <T>{group.why}</T>
+              </p>
             </div>
-            <p className="text-sm text-[var(--color-paper)]">{t.name}</p>
-          </RevealItem>
+            <ul className="flex flex-wrap content-start gap-x-8 gap-y-2 font-display text-[1.625rem] leading-tight">
+              {group.tools.map((tool) => (
+                <li key={tool}>{tool}</li>
+              ))}
+            </ul>
+          </section>
         ))}
       </div>
-      </div>
-    </div>
+    </>
   );
 }

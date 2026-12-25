@@ -61,21 +61,19 @@ export async function restoreUserAccount(userId: string) {
     where: { id: userId },
     include: { referralPartner: { select: { id: true } } },
   });
-  if (!user) throw new Error("Account not found.");
-  if (!user.deletedAt || !user.originalEmail) {
-    throw new Error("This account isn't in the trash.");
-  }
+  if (!user?.deletedAt || !user.originalEmail) throw new Error("This account is not deleted any more.");
 
   // Someone may have signed up fresh with the freed email since this
   // account was deleted — restoring would collide with that live account,
   // so this has to be caught and handed back to the admin to resolve
-  // manually (e.g. via "Link a previous account" on the new one) rather
-  // than silently failing on the DB's unique constraint.
-  const emailTaken = await prisma.user.findUnique({ where: { email: user.originalEmail } });
+  // manually (by joining the two accounts from the new one) rather
+  // than failing on the DB's unique constraint.
+  const emailTaken = await prisma.user.findFirst({
+    where: { email: { equals: user.originalEmail, mode: "insensitive" } },
+    select: { id: true },
+  });
   if (emailTaken) {
-    throw new Error(
-      `Can't restore — ${user.originalEmail} is already in use by another account. Use "Link a previous account" on that account instead.`
-    );
+    throw new Error("They signed up again with this email. Open that account and join the old one to it.");
   }
 
   await prisma.$transaction(async (tx) => {

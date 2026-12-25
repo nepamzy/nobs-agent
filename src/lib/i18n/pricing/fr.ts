@@ -13,11 +13,6 @@ export const pricingFr: Record<string, string> = {
   "Ongoing Care": "Suivi continu",
   "What keeps a platform healthy after launch. Recurring, not one-time.": "Ce qui garde une plateforme en bonne santé après le lancement. Récurrent, pas ponctuel.",
 
-  // ---- Tiers ----
-  "Starter": "Essentiel",
-  "Growth": "Croissance",
-  "Institutional": "Institutionnel",
-
   // ---- Packages & bullets ----
   "School Portals": "Portails scolaires",
   "Admissions and enrollment workflow": "Gestion des admissions et des inscriptions",
@@ -189,28 +184,8 @@ export const pricingFr: Record<string, string> = {
   "Ongoing upkeep available on a monthly arrangement after launch": "Maintenance continue disponible avec un forfait mensuel après le lancement",
 
   // ---- Page copy ----
-  "Pricing": "Tarifs",
-  "Scoped by category, not guesswork": "Défini par catégorie, pas au hasard",
-  "Every category below has a clear, fixed scope — the exact price is set on your consultation call.": "Chaque catégorie ci-dessous a un périmètre clair et défini — le prix exact est fixé lors de votre appel de consultation.",
-  "Pricing is tailored, not listed.": "Des prix sur mesure, pas un catalogue.",
-  "NOBS AGENT is a newly launched studio, and every project is scoped and quoted individually so you get a real number for your actual work, not a generic card price. Book a free consultation, walk through what you need, and leave with the exact figure.": "NOBS AGENT est un studio récemment lancé, et chaque projet est défini et chiffré individuellement : vous obtenez un vrai prix pour votre vrai projet, pas un tarif générique. Réservez une consultation gratuite, présentez vos besoins et repartez avec le montant exact.",
-  "Tailored pricing — book a free consultation for the exact number.": "Prix sur mesure — réservez une consultation gratuite pour connaître le montant exact.",
-  "Start this": "Démarrer",
   "AI Automation": "Automatisation par l’IA",
-  "New": "Nouveau",
-  "Custom-built AI, shaped around what you actually need it to do: answering customers, helping your staff, or carrying out tasks in your systems with your approval. Every build is scoped to the client, so there's no price here. Book a consultation and we'll quote the specific work.": "Une IA sur mesure, conçue pour ce dont vous avez réellement besoin : répondre aux clients, aider votre équipe ou effectuer des tâches dans vos systèmes avec votre accord. Chaque projet est défini avec le client, il n’y a donc pas de prix ici. Réservez une consultation et nous chiffrerons votre projet.",
-  "Get a custom quote": "Obtenir un devis personnalisé",
-  "Need something that spans more than one category?": "Besoin de quelque chose qui couvre plusieurs catégories ?",
-  "A hotel that also wants a full brand identity, a school that wants a portal and a public site redesign, that's normal, not an edge case. Book a consultation and describe the whole scope, pricing for combined work is handled directly rather than by stacking category prices.": "Un hôtel qui veut aussi une identité de marque complète, une école qui veut un portail et la refonte de son site public : c’est courant, pas une exception. Réservez une consultation et décrivez l’ensemble du projet ; le prix d’un travail combiné est fixé directement, pas en additionnant les prix de chaque catégorie.",
-  "Every service, broken down": "Chaque service en détail",
-  "Best for": "Idéal pour",
-  "Typical timeline": "Délai habituel",
   "What you get": "Ce que vous obtenez",
-  "Example projects": "Exemples de projets",
-  "Typically 2–3 weeks for a standard build, longer for larger scope": "Généralement 2 à 3 semaines pour un projet standard, plus pour un périmètre plus large",
-  "Typically 2–3 weeks as a baseline, scoped up for custom systems": "Généralement 2 à 3 semaines au départ, davantage pour les systèmes sur mesure",
-  "Ongoing, starts once your platform is live, no fixed end date": "En continu, dès la mise en ligne de votre plateforme, sans date de fin",
-  "Discounts for Nigerians are much more.": "Les remises pour les Nigérians sont bien plus importantes.",
 
   // ---- Built-in AI features & Packages rename ----
   "An AI assistant that answers students' and parents' common questions": "Un assistant IA qui répond aux questions courantes des élèves et des parents",
@@ -314,7 +289,4 @@ export const pricingFr: Record<string, string> = {
   "Variations of your social media visuals": "Variantes de vos visuels pour les réseaux sociaux",
   "A human designer approves every final identity decision": "Un designer humain valide chaque décision finale d’identité",
   "Packages": "Formules",
-  "AI built into every package": "L’IA intégrée à chaque formule",
-  "AI handles the routine work automatically. Your team stays in control and steps in whenever judgment, approval, a sensitive matter or a personal response is needed.": "L’IA s’occupe automatiquement du travail de routine. Votre équipe garde le contrôle et intervient dès qu’il faut du jugement, une validation, traiter un sujet sensible ou répondre personnellement.",
-  "See all packages": "Voir toutes les formules",
 };

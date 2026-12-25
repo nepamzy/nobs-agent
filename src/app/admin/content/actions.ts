@@ -1,50 +1,38 @@
 "use server";
 
-import { z } from "zod";
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
 import { auth } from "@/auth";
+import { NOTICE_PAGES } from "@/lib/data/notice";
 import { prisma } from "@/lib/prisma";
 
-const upsertSchema = z.object({
-  page: z.string().trim().min(1),
-  key: z.string().trim().min(1),
-  value: z.string(),
-});
+const noticeSchema = z
+  .object({
+    mode: z.enum(["usual", "own", "none"]),
+    text: z.string().trim().max(110),
+    href: z.enum(NOTICE_PAGES.map((page) => page.href)),
+  })
+  .refine((notice) => notice.mode !== "own" || notice.text.length > 0, { message: "Write the notice first." });
 
-export async function upsertSiteContent(formData: FormData) {
+export async function saveNotice(formData: FormData) {
   const session = await auth();
-  if (!session || (session.user.role !== "ADMIN" && session.user.role !== "STAFF")) {
-    throw new Error("Not authorized.");
-  }
+  if (session?.user.role !== "ADMIN" && session?.user.role !== "STAFF") throw new Error("Not authorized.");
+  const updatedBy = session.user.id;
+  const notice = noticeSchema.parse(Object.fromEntries(formData));
 
-  const parsed = upsertSchema.safeParse({
-    page: formData.get("page"),
-    key: formData.get("key"),
-    value: formData.get("value"),
-  });
-  if (!parsed.success) throw new Error("Invalid content payload.");
+  await prisma.$transaction([
+    ...Object.entries(notice).map(([key, value]) =>
+      prisma.siteContent.upsert({
+        where: { page_key: { page: "notice", key } },
+        create: { page: "notice", key, value, updatedBy },
+        update: { value, updatedBy },
+      }),
+    ),
+    prisma.auditLog.create({
+      data: { userId: updatedBy, action: "UPDATE", entity: "SiteContent", entityId: "notice" },
+    }),
+  ]);
 
-  const { page, key, value } = parsed.data;
-
-  await prisma.siteContent.upsert({
-    where: { page_key: { page, key } },
-    create: { page, key, value, updatedBy: session.user.id },
-    update: { value, updatedBy: session.user.id },
-  });
-
-  await prisma.auditLog.create({
-    data: {
-      userId: session.user.id,
-      action: "UPDATE",
-      entity: "SiteContent",
-      entityId: `${page}.${key}`,
-    },
-  });
-
-  revalidatePath("/admin/content");
-  revalidatePath("/"); // homepage and other pages read this content live
-}
-
-export async function createSiteContentField(formData: FormData) {
-  return upsertSiteContent(formData);
+  // It is on every page.
+  revalidatePath("/", "layout");
 }

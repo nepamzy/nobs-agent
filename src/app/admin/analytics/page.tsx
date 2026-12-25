@@ -1,482 +1,137 @@
+import type { Metadata } from "next";
 import Link from "next/link";
-import { prisma } from "@/lib/prisma";
 import { auth } from "@/auth";
-import { TrendingUp, TrendingDown, Minus } from "lucide-react";
-import { DailyVisitorHistogram } from "@/components/admin/daily-visitor-histogram";
+import { Ranking } from "@/components/admin/ranking";
 import { RevenuePinGate } from "@/components/admin/revenue-pin-gate";
+import { VisitsChart } from "@/components/admin/visits-chart";
+import { longDate, shortDate } from "@/lib/dates";
+import { todayInNigeria } from "@/lib/nigeria-time";
 import { isRevenuePinSet } from "@/lib/revenue-pin";
+import { DAYS_SHOWN, getVisitors, moveDay } from "@/lib/visitors";
 
-function startOfDay(d: Date) {
-  const x = new Date(d);
-  x.setHours(0, 0, 0, 0);
-  return x;
-}
-function startOfMonth(d: Date) {
-  return new Date(d.getFullYear(), d.getMonth(), 1);
-}
-function startOfYear(d: Date) {
-  return new Date(d.getFullYear(), 0, 1);
+export const metadata: Metadata = { title: "Visitors" };
+
+const count = (n: number, one: string, many: string) => `${n.toLocaleString("en-NG")} ${n === 1 ? one : many}`;
+
+function howLong(seconds: number): string {
+  const minutes = Math.floor(seconds / 60);
+  return minutes === 0 ? `${Math.round(seconds)} seconds` : count(Math.round(seconds / 60), "minute", "minutes");
 }
 
-// YYYY-MM-DD in local time, for the ?day= URL param and the <input
-// type="date"> value — deliberately not toISOString(), which shifts to
-// UTC and can land on the wrong day for the visitor's own timezone.
-function toDayParam(d: Date) {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
-}
+/** How many pages of a day are listed before the rest is folded away. */
+const FIRST = 8;
 
-function parseDayParam(value: string | undefined, fallback: Date): Date {
-  if (value) {
-    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-    if (match) {
-      const parsed = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
-      if (!Number.isNaN(parsed.getTime())) return parsed;
-    }
-  }
-  return fallback;
-}
-
-async function uniqueVisitors(where: { createdAt?: { gte?: Date; lt?: Date } }) {
-  const rows = await prisma.pageView.findMany({
-    where: { ...where, visitorHash: { not: null } },
-    distinct: ["visitorHash"],
-    select: { id: true },
-  });
-  return rows.length;
-}
-
-async function getDailyTrend(days: number) {
-  const today = startOfDay(new Date());
-  const dayStarts: Date[] = [];
-  for (let i = days - 1; i >= 0; i--) {
-    const d = new Date(today);
-    d.setDate(d.getDate() - i);
-    dayStarts.push(d);
-  }
-
-  const counts = await Promise.all(
-    dayStarts.map((start) => {
-      const end = new Date(start);
-      end.setDate(end.getDate() + 1);
-      return uniqueVisitors({ createdAt: { gte: start, lt: end } });
-    })
-  );
-
-  return dayStarts.map((d, i) => ({
-    date: d,
-    label: d.toLocaleDateString("en-US", { month: "short", day: "numeric" }),
-    count: counts[i],
-  }));
-}
-
-// Who showed up on one specific day, and which pages they actually
-// looked at that day — distinct from `topPaths`, which is an all-time
-// aggregate and can't answer "what did people view on the 14th."
-async function getDayBreakdown(day: Date) {
-  const start = startOfDay(day);
-  const end = new Date(start);
-  end.setDate(end.getDate() + 1);
-  const where = { createdAt: { gte: start, lt: end } };
-
-  try {
-    const [unique, pageViews, paths] = await Promise.all([
-      uniqueVisitors(where),
-      prisma.pageView.count({ where }),
-      prisma.pageView.groupBy({
-        by: ["path"],
-        where,
-        _count: { path: true },
-        orderBy: { _count: { path: "desc" } },
-      }),
-    ]);
-    return { unique, pageViews, paths };
-  } catch {
-    return { unique: 0, pageViews: 0, paths: [] as { path: string; _count: { path: number } }[] };
-  }
-}
-
-// Deliberately excludes revenue — that figure is only ever computed inside
-// the PIN-gated reveal action (./pin-actions.ts), never as part of this
-// page's normal server-rendered load, so it can't leak through the initial
-// HTML/RSC payload while locked.
-async function getDurationStats() {
-  try {
-    const durationRows = await prisma.pageView.findMany({
-      where: { durationMs: { not: null } },
-      select: { durationMs: true },
-    });
-
-    const totalDurationMs = durationRows.reduce((sum, r) => sum + (r.durationMs ?? 0), 0);
-    const avgDurationMs = durationRows.length > 0 ? totalDurationMs / durationRows.length : 0;
-
-    return { totalDurationMs, avgDurationMs, sampledVisits: durationRows.length };
-  } catch {
-    return { totalDurationMs: 0, avgDurationMs: 0, sampledVisits: 0 };
-  }
-}
-
-async function getAnalytics() {
-  const now = new Date();
-  const today = startOfDay(now);
-  const yesterday = new Date(today);
-  yesterday.setDate(yesterday.getDate() - 1);
-
-  const thisMonth = startOfMonth(now);
-  const lastMonth = new Date(thisMonth);
-  lastMonth.setMonth(lastMonth.getMonth() - 1);
-
-  const thisYear = startOfYear(now);
-  const lastYear = new Date(thisYear);
-  lastYear.setFullYear(lastYear.getFullYear() - 1);
-
-  try {
-    const [
-      todayCount,
-      yesterdayCount,
-      thisMonthCount,
-      lastMonthCount,
-      thisYearCount,
-      lastYearCount,
-      allTimeCount,
-      todayUnique,
-      yesterdayUnique,
-      thisMonthUnique,
-      lastMonthUnique,
-      thisYearUnique,
-      lastYearUnique,
-      allTimeUnique,
-      topPaths,
-    ] = await Promise.all([
-      prisma.pageView.count({ where: { createdAt: { gte: today } } }),
-      prisma.pageView.count({ where: { createdAt: { gte: yesterday, lt: today } } }),
-      prisma.pageView.count({ where: { createdAt: { gte: thisMonth } } }),
-      prisma.pageView.count({ where: { createdAt: { gte: lastMonth, lt: thisMonth } } }),
-      prisma.pageView.count({ where: { createdAt: { gte: thisYear } } }),
-      prisma.pageView.count({ where: { createdAt: { gte: lastYear, lt: thisYear } } }),
-      prisma.pageView.count(),
-      uniqueVisitors({ createdAt: { gte: today } }),
-      uniqueVisitors({ createdAt: { gte: yesterday, lt: today } }),
-      uniqueVisitors({ createdAt: { gte: thisMonth } }),
-      uniqueVisitors({ createdAt: { gte: lastMonth, lt: thisMonth } }),
-      uniqueVisitors({ createdAt: { gte: thisYear } }),
-      uniqueVisitors({ createdAt: { gte: lastYear, lt: thisYear } }),
-      uniqueVisitors({}),
-      prisma.pageView.groupBy({
-        by: ["path"],
-        _count: { path: true },
-        orderBy: { _count: { path: "desc" } },
-        take: 8,
-      }),
-    ]);
-
-    return {
-      connected: true,
-      todayCount,
-      yesterdayCount,
-      thisMonthCount,
-      lastMonthCount,
-      thisYearCount,
-      lastYearCount,
-      allTimeCount,
-      todayUnique,
-      yesterdayUnique,
-      thisMonthUnique,
-      lastMonthUnique,
-      thisYearUnique,
-      lastYearUnique,
-      allTimeUnique,
-      topPaths,
-    };
-  } catch {
-    return {
-      connected: false,
-      todayCount: 0,
-      yesterdayCount: 0,
-      thisMonthCount: 0,
-      lastMonthCount: 0,
-      thisYearCount: 0,
-      lastYearCount: 0,
-      allTimeCount: 0,
-      todayUnique: 0,
-      yesterdayUnique: 0,
-      thisMonthUnique: 0,
-      lastMonthUnique: 0,
-      thisYearUnique: 0,
-      lastYearUnique: 0,
-      allTimeUnique: 0,
-      topPaths: [] as { path: string; _count: { path: number } }[],
-    };
-  }
-}
-
-function growthPercent(current: number, previous: number): number | null {
-  if (previous === 0) return current > 0 ? 100 : null;
-  return Math.round(((current - previous) / previous) * 100);
-}
-
-function GrowthBadge({ percent }: { percent: number | null }) {
-  if (percent === null) {
-    return (
-      <span className="inline-flex items-center gap-1 text-xs text-[var(--color-slate)]">
-        <Minus size={12} /> No prior data
-      </span>
-    );
-  }
-  const up = percent >= 0;
+function PageList({ pages }: { pages: { name: string; visits: number }[] }) {
   return (
-    <span
-      className={`inline-flex items-center gap-1 text-xs ${up ? "text-emerald-400" : "text-red-400"}`}
-    >
-      {up ? <TrendingUp size={12} /> : <TrendingDown size={12} />}
-      {up ? "+" : ""}
-      {percent}%
-    </span>
+    <ul className="mt-3 grid gap-x-8 sm:grid-cols-2">
+      {pages.map((page) => (
+        <li key={page.name} className="flex justify-between gap-4 border-b border-line py-2">
+          <span className="min-w-0 break-words">{page.name}</span>
+          <span className="font-bold tabular-nums">{page.visits}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
-function StatCard({
-  label,
-  value,
-  uniqueValue,
-  compareLabel,
-  growth,
-}: {
-  label: string;
-  value: number;
-  uniqueValue: number;
-  compareLabel?: string;
-  growth?: number | null;
-}) {
+export default async function VisitorsPage({ searchParams }: { searchParams: Promise<{ day?: string }> }) {
+  const today = todayInNigeria();
+  const { day } = await searchParams;
+  const asked = day && /^\d{4}-\d{2}-\d{2}$/.test(day) && !Number.isNaN(Date.parse(day)) ? day : today;
+
+  const [session, visitors, pinIsSet] = await Promise.all([auth(), getVisitors(asked), isRevenuePinSet()]);
+  const { chosen } = visitors;
+
+  const numbers = [
+    { label: "today", value: visitors.today, before: `${visitors.yesterday} yesterday` },
+    { label: "this month", value: visitors.month, before: `${visitors.lastMonth.toLocaleString("en-NG")} last month` },
+    { label: "this year", value: visitors.year, before: `${visitors.lastYear.toLocaleString("en-NG")} last year` },
+  ];
+
   return (
-    <div className="glass overflow-hidden rounded-2xl p-6">
-      <p className="text-xs uppercase tracking-wider text-[var(--color-slate)]">{label}</p>
-      <p className="mt-2 break-words font-[family-name:var(--font-mono)] text-2xl text-[var(--color-brass)] sm:text-3xl">
-        {uniqueValue.toLocaleString()}
+    <div className="grid gap-5">
+      <p className="max-w-[62ch] text-muted">
+        Visits to the public pages. Someone who comes back on another day counts again. What you do in the admin does
+        not count.
       </p>
-      <p className="mt-1 text-xs text-[var(--color-slate)]">
-        unique visitors, {value.toLocaleString()} page views
-      </p>
-      {compareLabel && growth !== undefined && (
-        <p className="mt-2 text-xs text-[var(--color-slate)]">
-          vs {compareLabel} <GrowthBadge percent={growth} />
+
+      <ul className="grid gap-3 sm:grid-cols-3">
+        {numbers.map((number) => (
+          <li key={number.label} className="glass rounded-2xl p-5">
+            <p className="text-4xl font-bold tabular-nums">{number.value.toLocaleString("en-NG")}</p>
+            <p className="text-lg font-bold">{number.label}</p>
+            <p className="text-muted">{number.before}</p>
+          </li>
+        ))}
+      </ul>
+
+      <section className="glass rounded-2xl p-5 sm:p-6">
+        <h2 className="mb-7 text-xl font-bold">Visits a day, the last {DAYS_SHOWN} days</h2>
+        <VisitsChart days={visitors.days} chosen={chosen.day} link={(day) => `/admin/analytics?day=${day}#day`} />
+
+        <div id="day" className="mt-6 scroll-mt-24 border-t border-line pt-5">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <h3 className="text-lg font-bold">
+              {chosen.day === today ? "Today" : longDate(chosen.day)}: {count(chosen.visits, "visit", "visits")}
+            </h3>
+            <form action="/admin/analytics" className="flex items-end gap-2">
+              <input
+                type="date"
+                name="day"
+                defaultValue={chosen.day}
+                max={today}
+                aria-label="Another day"
+                className="input w-auto"
+              />
+              <button type="submit" className="btn btn-line btn-sm">
+                Show
+              </button>
+            </form>
+          </div>
+          <PageList pages={chosen.pages.slice(0, FIRST)} />
+          {chosen.pages.length > FIRST && (
+            <details className="mt-3">
+              <summary className="link flex min-h-11 w-fit cursor-pointer items-center">
+                {count(chosen.pages.length - FIRST, "more page", "more pages")}
+              </summary>
+              <PageList pages={chosen.pages.slice(FIRST)} />
+            </details>
+          )}
+          {chosen.day === today && visitors.yesterday > 0 && (
+            <Link href={`/admin/analytics?day=${moveDay(today, -1)}#day`} scroll={false} className="link mt-3 inline-flex min-h-11 items-center">
+              Show yesterday
+            </Link>
+          )}
+        </div>
+      </section>
+
+      <div className="grid gap-5 lg:grid-cols-2">
+        <section className="glass rounded-2xl p-5 sm:p-6">
+          <h2 className="text-xl font-bold">Where people come from</h2>
+          <p className="mt-1 mb-5 text-muted">
+            In the last {DAYS_SHOWN} days. WhatsApp and most apps don’t tell us, so use the links from{" "}
+            <Link href="/admin/share" className="link">
+              Posts to share
+            </Link>
+            . We can count those.
+          </p>
+          <Ranking rows={visitors.sources} empty="Nothing counted yet. This starts with the next visit." />
+        </section>
+        <section className="glass rounded-2xl p-5 sm:p-6">
+          <h2 className="text-xl font-bold">What they open</h2>
+          <p className="mt-1 mb-5 text-muted">Pages opened in the last {DAYS_SHOWN} days, by number of visits.</p>
+          <Ranking rows={visitors.pages} empty="Nobody has opened a page yet." />
+        </section>
+      </div>
+
+      {visitors.since && (
+        <p className="text-muted">
+          {count(visitors.ever, "visit", "visits")} since we started to count on {shortDate(visitors.since)}
+          {visitors.seconds !== null && `, ${howLong(visitors.seconds)} each on average`}.
         </p>
       )}
-    </div>
-  );
-}
 
-function formatDuration(ms: number) {
-  const totalSeconds = Math.round(ms / 1000);
-  const hours = Math.floor(totalSeconds / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-  if (hours > 0) return `${hours}h ${minutes}m`;
-  const seconds = totalSeconds % 60;
-  if (minutes > 0) return `${minutes}m ${seconds}s`;
-  return `${seconds}s`;
-}
-
-export default async function AdminAnalyticsPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ day?: string }>;
-}) {
-  const { day: dayParam } = await searchParams;
-  const selectedDay = parseDayParam(dayParam, startOfDay(new Date()));
-
-  const [session, data, dailyTrend, revenueData, dayBreakdown, pinIsSet] = await Promise.all([
-    auth(),
-    getAnalytics(),
-    getDailyTrend(30),
-    getDurationStats(),
-    getDayBreakdown(selectedDay),
-    isRevenuePinSet(),
-  ]);
-  const canManagePin = session?.user.role === "ADMIN";
-
-  const monthGrowth = growthPercent(data.thisMonthUnique, data.lastMonthUnique);
-  const yearGrowth = growthPercent(data.thisYearUnique, data.lastYearUnique);
-  const dayGrowth = growthPercent(data.todayUnique, data.yesterdayUnique);
-
-  return (
-    <div>
-      <h1 className="font-[family-name:var(--font-display)] text-2xl font-medium">
-        Analytics
-      </h1>
-      <p className="mt-2 max-w-lg text-sm text-[var(--color-slate)]">
-        Real visits to your public pages, admin and dashboard activity aren&apos;t
-        counted. Each number is unique visitors, not raw page loads, so someone
-        refreshing or browsing several pages only counts once.
-      </p>
-
-      <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="glass overflow-hidden rounded-2xl p-6">
-          <p className="text-xs uppercase tracking-wider text-[var(--color-slate)]">
-            Total page views
-          </p>
-          <p className="mt-2 break-words font-[family-name:var(--font-mono)] text-2xl text-[var(--color-brass)] sm:text-3xl">
-            {data.allTimeCount.toLocaleString()}
-          </p>
-        </div>
-        <div className="glass overflow-hidden rounded-2xl p-6">
-          <p className="text-xs uppercase tracking-wider text-[var(--color-slate)]">
-            Total time on site
-          </p>
-          <p className="mt-2 break-words font-[family-name:var(--font-mono)] text-2xl text-[var(--color-brass)] sm:text-3xl">
-            {formatDuration(revenueData.totalDurationMs)}
-          </p>
-          <p className="mt-1 text-xs text-[var(--color-slate)]">
-            avg {formatDuration(revenueData.avgDurationMs)} per visit
-          </p>
-        </div>
-        <RevenuePinGate pinIsSet={pinIsSet} canManagePin={canManagePin} />
-        <div className="glass overflow-hidden rounded-2xl p-6">
-          <p className="text-xs uppercase tracking-wider text-[var(--color-slate)]">
-            All-time unique visitors
-          </p>
-          <p className="mt-2 break-words font-[family-name:var(--font-mono)] text-2xl text-[var(--color-brass)] sm:text-3xl">
-            {data.allTimeUnique.toLocaleString()}
-          </p>
-        </div>
-      </div>
-
-      {!data.connected && (
-        <div className="glass mt-6 rounded-xl p-4 text-sm text-[var(--color-slate)]">
-          Not connected to a database yet.
-        </div>
-      )}
-
-      <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <StatCard
-          label="Today"
-          value={data.todayCount}
-          uniqueValue={data.todayUnique}
-          compareLabel="yesterday"
-          growth={dayGrowth}
-        />
-        <StatCard label="Yesterday" value={data.yesterdayCount} uniqueValue={data.yesterdayUnique} />
-        <StatCard label="All time" value={data.allTimeCount} uniqueValue={data.allTimeUnique} />
-        <StatCard
-          label="This month"
-          value={data.thisMonthCount}
-          uniqueValue={data.thisMonthUnique}
-          compareLabel="last month"
-          growth={monthGrowth}
-        />
-        <StatCard label="Last month" value={data.lastMonthCount} uniqueValue={data.lastMonthUnique} />
-        <StatCard
-          label="This year"
-          value={data.thisYearCount}
-          uniqueValue={data.thisYearUnique}
-          compareLabel="last year"
-          growth={yearGrowth}
-        />
-        <StatCard label="Last year" value={data.lastYearCount} uniqueValue={data.lastYearUnique} />
-      </div>
-
-      {data.topPaths.length > 0 && (
-        <div className="glass mt-8 rounded-2xl p-6">
-          <h2 className="mb-4 font-[family-name:var(--font-display)] text-lg font-medium">
-            Most visited pages
-          </h2>
-          <div className="space-y-2">
-            {data.topPaths.map((p) => (
-              <div key={p.path} className="flex items-center justify-between text-sm">
-                <span className="text-[var(--color-slate)]">{p.path}</span>
-                <span className="font-[family-name:var(--font-mono)] text-[var(--color-brass)]">
-                  {p._count.path.toLocaleString()}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      <DailyVisitorHistogram data={dailyTrend} selectedDay={selectedDay} />
-
-      <div className="glass mt-8 rounded-2xl p-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h2 className="font-[family-name:var(--font-display)] text-lg font-medium">
-              Visitors by day
-            </h2>
-            <p className="mt-1 text-sm text-[var(--color-slate)]">
-              Who showed up on {selectedDay.toLocaleDateString("en-US", {
-                weekday: "long",
-                month: "long",
-                day: "numeric",
-                year: "numeric",
-              })}, and exactly which pages they looked at.
-            </p>
-          </div>
-
-          <form action="/admin/analytics" method="GET" className="flex items-center gap-2">
-            <input
-              type="date"
-              name="day"
-              defaultValue={toDayParam(selectedDay)}
-              max={toDayParam(new Date())}
-              className="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm outline-none transition focus:border-[var(--color-brass)]"
-            />
-            <button
-              type="submit"
-              className="rounded-lg bg-[var(--color-brass)] px-4 py-2 text-sm font-medium text-[var(--color-ink)] transition hover:opacity-90"
-            >
-              View
-            </button>
-          </form>
-        </div>
-
-        <div className="mt-2 flex gap-3 text-xs">
-          <Link href="/admin/analytics" className="text-[var(--color-brass)] hover:underline">
-            Today
-          </Link>
-          <Link
-            href={`/admin/analytics?day=${toDayParam(
-              new Date(new Date().setDate(new Date().getDate() - 1))
-            )}`}
-            className="text-[var(--color-brass)] hover:underline"
-          >
-            Yesterday
-          </Link>
-        </div>
-
-        <div className="mt-6 grid gap-4 sm:grid-cols-2">
-          <div className="glass overflow-hidden rounded-xl p-5">
-            <p className="text-xs uppercase tracking-wider text-[var(--color-slate)]">
-              Unique visitors that day
-            </p>
-            <p className="mt-2 break-words font-[family-name:var(--font-mono)] text-2xl text-[var(--color-brass)] sm:text-3xl">
-              {dayBreakdown.unique.toLocaleString()}
-            </p>
-            <p className="mt-1 text-xs text-[var(--color-slate)]">
-              {dayBreakdown.pageViews.toLocaleString()} total page views
-            </p>
-          </div>
-
-          <div className="glass overflow-hidden rounded-xl p-5">
-            <p className="mb-3 text-xs uppercase tracking-wider text-[var(--color-slate)]">
-              Pages visited that day
-            </p>
-            {dayBreakdown.paths.length === 0 ? (
-              <p className="text-sm text-[var(--color-slate)]">No visits recorded that day.</p>
-            ) : (
-              <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
-                {dayBreakdown.paths.map((p) => (
-                  <div key={p.path} className="flex items-center justify-between gap-3 text-sm">
-                    <span className="truncate text-[var(--color-slate)]">{p.path}</span>
-                    <span className="shrink-0 font-[family-name:var(--font-mono)] text-[var(--color-brass)]">
-                      {p._count.path.toLocaleString()}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
+      <RevenuePinGate pinIsSet={pinIsSet} canManagePin={session?.user.role === "ADMIN"} />
     </div>
   );
 }

@@ -26,10 +26,10 @@ export async function setRevenuePinAction(formData: FormData): Promise<PinAction
 
   const normalized = normalizePin(pin);
   if (!isValidPinFormat(normalized)) {
-    return { ok: false, error: "PIN must be exactly 4 characters: 2 letters and 2 digits." };
+    return { ok: false, error: "A PIN is 2 letters and 2 digits, like AB12 or 1A2B." };
   }
   if (normalized !== normalizePin(confirmPin)) {
-    return { ok: false, error: "PINs don't match." };
+    return { ok: false, error: "The two are not the same. Type the PIN again." };
   }
 
   await setRevenuePin(normalized, session.user.id);
@@ -51,14 +51,14 @@ export async function revealRevenueAction(formData: FormData): Promise<RevealRes
   // every other guessable-secret check in this app.
   const { success } = rateLimit(`revenue-pin:${session.user.id}`, 5, 5 * 60_000);
   if (!success) {
-    return { ok: false, error: "Too many attempts, try again in a few minutes." };
+    return { ok: false, error: "Too many tries. Wait five minutes, then try again." };
   }
 
   const pin = formData.get("pin");
   if (typeof pin !== "string") return { ok: false, error: "Invalid input." };
 
   const valid = await verifyRevenuePin(pin);
-  if (!valid) return { ok: false, error: "Incorrect PIN." };
+  if (!valid) return { ok: false, error: "That is not the PIN. Try again." };
 
   const amount = await getTotalRevenueKobo();
   return { ok: true, amount };

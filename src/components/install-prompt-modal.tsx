@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useRef } from "react";
 import { Download, X } from "lucide-react";
+import { useLanguage } from "@/lib/i18n/language-context";
 
 const SEEN_KEY = "nobs_install_prompt_seen";
 
@@ -18,6 +19,7 @@ type BeforeInstallPromptEvent = Event & {
 };
 
 export function InstallPromptModal() {
+  const { tx } = useLanguage();
   const [visible, setVisible] = useState(false);
   const deferredPrompt = useRef<BeforeInstallPromptEvent | null>(null);
 
@@ -43,7 +45,6 @@ export function InstallPromptModal() {
       // another right after the visitor just closed something.
       setTimeout(() => {
         if (deferredPrompt.current) {
-          // eslint-disable-next-line react-hooks/set-state-in-effect
           setVisible(true);
         }
       }, 1800);
@@ -68,41 +69,20 @@ export function InstallPromptModal() {
   if (!visible) return null;
 
   return (
-    <div className="fixed inset-x-0 bottom-0 z-[95] border-t border-[var(--color-line)] bg-[var(--color-ink)]/95 backdrop-blur-sm">
-      <div className="mx-auto flex max-w-5xl flex-col items-center gap-4 px-6 py-5 text-center sm:flex-row sm:text-left">
-        <div className="flex flex-1 items-center gap-3">
-          <Download size={22} className="shrink-0 text-[var(--color-brass)]" />
-          <p className="text-sm text-[var(--color-paper)] sm:text-base">
-            Install the NOBS AGENT app for quicker access, works right from your home
-            screen, no browser tab needed.
-          </p>
-        </div>
-        <div className="flex shrink-0 gap-2">
-          <button
-            type="button"
-            onClick={handleDismiss}
-            className="rounded-full border border-[var(--color-line)] px-5 py-2.5 text-sm font-medium transition hover:border-[var(--color-brass)]"
-          >
-            Not now
-          </button>
-          <button
-            type="button"
-            onClick={handleInstall}
-            className="inline-flex items-center gap-1.5 rounded-full bg-[var(--color-brass)] px-5 py-2.5 text-sm font-medium text-[var(--color-ink)] transition hover:opacity-90"
-          >
-            <Download size={14} />
-            Install
-          </button>
-        </div>
-        <button
-          type="button"
-          onClick={handleDismiss}
-          aria-label="Dismiss"
-          className="absolute right-3 top-3 text-[var(--color-slate)] hover:text-[var(--color-paper)] sm:hidden"
-        >
-          <X size={16} />
-        </button>
-      </div>
+    <div className="notice">
+      <p className="flex-1 text-sm">{tx("Keep NOBS AGENT on your home screen. It opens like an app.")}</p>
+      <button type="button" onClick={handleInstall} className="btn btn-sm btn-brand">
+        <Download size={17} />
+        {tx("Install")}
+      </button>
+      <button
+        type="button"
+        onClick={handleDismiss}
+        aria-label={tx("Not now")}
+        className="-me-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full hover:bg-field-strong"
+      >
+        <X size={18} />
+      </button>
     </div>
   );
 }

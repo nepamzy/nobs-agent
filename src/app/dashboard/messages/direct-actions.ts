@@ -6,6 +6,8 @@ import { revalidatePath } from "next/cache";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { sendBrevoEmail } from "@/lib/brevo";
+import { siteBase } from "@/lib/email-layout";
+import { letter } from "@/lib/letter";
 import { notifyAdminsPush, sendPushToUser } from "@/lib/push";
 
 const bodySchema = z
@@ -15,7 +17,7 @@ const bodySchema = z
     attachmentName: z.string().trim().max(200).optional().or(z.literal("")),
   })
   .refine((d) => d.body.length > 0 || !!d.attachmentUrl, {
-    message: "Write something or attach a file.",
+    message: "Write something or add a file first.",
   });
 
 // Client sends a message to "the studio" generally, recipientId stays
@@ -71,7 +73,7 @@ const adminReplySchema = z
     attachmentName: z.string().trim().max(200).optional().or(z.literal("")),
   })
   .refine((d) => d.body.length > 0 || !!d.attachmentUrl, {
-    message: "Write something or attach a file.",
+    message: "Write something or add a file first.",
   });
 
 export async function sendAdminDirectReply(formData: FormData) {
@@ -114,11 +116,17 @@ export async function sendAdminDirectReply(formData: FormData) {
   });
 
   if (process.env.BREVO_API_KEY && client.emailNotifications) {
+    // It is saved and on their page by now, so a failed email changes nothing.
     await sendBrevoEmail({
       to: [{ email: client.email, name: client.name }],
-      subject: "New message from NOBS AGENT",
-      htmlContent: `<p>${displayBody.replace(/\n/g, "<br>")}</p>`,
-    });
+      ...letter({
+        subject: "NOBS AGENT wrote to you",
+        title: "We wrote to you",
+        name: client.name,
+        parts: [displayBody, { button: "Read and answer", href: `${siteBase()}/dashboard/messages` }],
+        footerNote: "You can turn these emails off in the settings of your account.",
+      }),
+    }).catch((err) => console.error("[sendAdminDirectReply] email failed", err));
   }
 
   await sendPushToUser(clientUserId, {

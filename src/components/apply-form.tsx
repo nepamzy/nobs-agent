@@ -2,89 +2,92 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2 } from "lucide-react";
 import { submitJobApplication } from "@/app/careers/actions";
 import { ResumeUpload } from "@/components/resume-upload";
+import { useLanguage } from "@/lib/i18n/language-context";
 
-export function ApplyForm({ jobId }: { jobId: string }) {
+// The value is what we read in the admin, the label what people see.
+const heardFrom = [
+  { value: "LinkedIn" },
+  { value: "Jobberman" },
+  { value: "HotNigerianJobs" },
+  { value: "MyJobMag" },
+  { value: "Jobzilla NG" },
+  { value: "Referral from someone", label: "Someone told me about it" },
+  { value: "Word of mouth", label: "I heard people talk about it" },
+  { value: "Other", label: "Somewhere else" },
+];
+
+export function ApplyForm({
+  jobId,
+  anyRole = false,
+}: {
+  jobId: string;
+  /** For people who leave their details before there is a role. */
+  anyRole?: boolean;
+}) {
+  const { tx } = useLanguage();
   const router = useRouter();
   const [resumeUrl, setResumeUrl] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
 
-  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    setError(null);
+  async function send(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setProblem(null);
+    if (!resumeUrl) return setProblem(tx("Attach your CV first."));
 
-    if (!resumeUrl) {
-      setError("Please attach a resume before submitting.");
-      return;
+    const data = new FormData(event.currentTarget);
+    data.set("jobId", jobId);
+    data.set("resumeUrl", resumeUrl);
+    setSending(true);
+    try {
+      const result = await submitJobApplication(data);
+      if (result.ok) {
+        // The button stays busy until the next page is there.
+        router.push(new URL(result.statusUrl).pathname);
+        return;
+      }
+      setProblem(tx(result.error));
+    } catch {
+      setProblem(tx("It did not send. Check your internet and try again."));
     }
-
-    setLoading(true);
-
-    const formData = new FormData(e.currentTarget);
-    formData.set("jobId", jobId);
-    formData.set("resumeUrl", resumeUrl);
-
-    const result = await submitJobApplication(formData);
-    setLoading(false);
-
-    if (!result.ok) {
-      setError(result.error);
-      return;
-    }
-    router.push(result.statusUrl.replace(/^https?:\/\/[^/]+/, ""));
+    setSending(false);
   }
 
   return (
-    <form onSubmit={handleSubmit} className="glass space-y-5 rounded-2xl p-8">
+    <form onSubmit={send} className="grid gap-5 rounded-3xl bg-tint p-5 sm:p-8">
       <div className="grid gap-5 sm:grid-cols-2">
         <div>
-          <label htmlFor="apply-name" className="mb-1.5 block text-xs font-medium text-[var(--color-slate)]">
-            Full name
+          <label htmlFor="apply-name" className="field-label">
+            {tx("Full name")}
           </label>
-          <input
-            id="apply-name"
-            name="name"
-            required
-            minLength={2}
-            maxLength={150}
-            className="w-full rounded-lg border border-white/10 bg-white/5 px-4 py-3 text-sm outline-none transition focus:border-[var(--color-brass)]"
-          />
+          <input id="apply-name" name="name" autoComplete="name" required minLength={2} maxLength={150} className="input" />
         </div>
         <div>
-          <label htmlFor="apply-email" className="mb-1.5 block text-xs font-medium text-[var(--color-slate)]">
-            Email
+          <label htmlFor="apply-email" className="field-label">
+            {tx("Email")}
           </label>
-          <input
-            id="apply-email"
-            name="email"
-            type="email"
-            required
-            className="w-full rounded-lg border border-white/10 bg-white/5 px-4 py-3 text-sm outline-none transition focus:border-[var(--color-brass)]"
-          />
+          <input id="apply-email" name="email" type="email" autoComplete="email" required className="input" />
         </div>
-      </div>
-
-      <div className="grid gap-5 sm:grid-cols-2">
         <div>
-          <label htmlFor="apply-phone" className="mb-1.5 block text-xs font-medium text-[var(--color-slate)]">
-            Phone number
+          <label htmlFor="apply-phone" className="field-label">
+            {tx("Phone number")}
           </label>
           <input
             id="apply-phone"
             name="phone"
             type="tel"
+            autoComplete="tel"
             required
             minLength={7}
             maxLength={20}
-            className="w-full rounded-lg border border-white/10 bg-white/5 px-4 py-3 text-sm outline-none transition focus:border-[var(--color-brass)]"
+            className="input"
           />
         </div>
         <div>
-          <label htmlFor="apply-location" className="mb-1.5 block text-xs font-medium text-[var(--color-slate)]">
-            Current location
+          <label htmlFor="apply-location" className="field-label">
+            {tx("Where you live")}
           </label>
           <input
             id="apply-location"
@@ -92,40 +95,49 @@ export function ApplyForm({ jobId }: { jobId: string }) {
             required
             minLength={2}
             maxLength={150}
-            placeholder="City, country"
-            className="w-full rounded-lg border border-white/10 bg-white/5 px-4 py-3 text-sm outline-none transition focus:border-[var(--color-brass)]"
+            placeholder={tx("City and country")}
+            className="input"
           />
         </div>
       </div>
 
+      <div>
+        <label htmlFor="apply-cover-letter" className="field-label">
+          {anyRole ? tx("What do you do?") : tx("Why you, for this role?")}
+        </label>
+        <textarea
+          id="apply-cover-letter"
+          name="coverLetter"
+          required
+          minLength={20}
+          rows={6}
+          placeholder={
+            anyRole
+              ? tx("What you have made or done, and the work you want")
+              : tx("What you have made or done, and why you want this one")
+          }
+          className="input"
+        />
+      </div>
+
+      <div>
+        <label htmlFor="apply-experience" className="field-label">
+          {tx("Your experience (optional)")}
+        </label>
+        <textarea
+          id="apply-experience"
+          name="experience"
+          rows={3}
+          maxLength={2000}
+          placeholder={anyRole ? tx("Jobs, projects or skills") : tx("Jobs, projects or skills that fit this role")}
+          className="input"
+        />
+      </div>
+
       <div className="grid gap-5 sm:grid-cols-2">
         <div>
-          <label htmlFor="apply-source" className="mb-1.5 block text-xs font-medium text-[var(--color-slate)]">
-            How did you hear about this role?
-          </label>
-          <select
-            id="apply-source"
-            name="source"
-            required
-            defaultValue=""
-            className="w-full rounded-lg border border-white/10 bg-white/5 px-4 py-3 text-sm outline-none transition focus:border-[var(--color-brass)]"
-          >
-            <option value="" disabled className="bg-[var(--color-ink)]">
-              Select one
-            </option>
-            <option value="LinkedIn" className="bg-[var(--color-ink)]">LinkedIn</option>
-            <option value="Jobberman" className="bg-[var(--color-ink)]">Jobberman</option>
-            <option value="HotNigerianJobs" className="bg-[var(--color-ink)]">HotNigerianJobs</option>
-            <option value="MyJobMag" className="bg-[var(--color-ink)]">MyJobMag</option>
-            <option value="Jobzilla NG" className="bg-[var(--color-ink)]">Jobzilla NG</option>
-            <option value="Referral from someone" className="bg-[var(--color-ink)]">Referral from someone</option>
-            <option value="Word of mouth" className="bg-[var(--color-ink)]">Word of mouth</option>
-            <option value="Other" className="bg-[var(--color-ink)]">Other</option>
-          </select>
-        </div>
-        <div>
-          <label htmlFor="apply-portfolio" className="mb-1.5 block text-xs font-medium text-[var(--color-slate)]">
-            LinkedIn or portfolio (optional)
+          <label htmlFor="apply-portfolio" className="field-label">
+            {tx("Link to your work (optional)")}
           </label>
           <input
             id="apply-portfolio"
@@ -133,53 +145,40 @@ export function ApplyForm({ jobId }: { jobId: string }) {
             type="url"
             maxLength={300}
             placeholder="https://"
-            className="w-full rounded-lg border border-white/10 bg-white/5 px-4 py-3 text-sm outline-none transition focus:border-[var(--color-brass)]"
+            dir="ltr"
+            className="input"
           />
         </div>
-      </div>
-
-      <div>
-        <label htmlFor="apply-experience" className="mb-1.5 block text-xs font-medium text-[var(--color-slate)]">
-          Relevant experience (optional)
-        </label>
-        <textarea
-          id="apply-experience"
-          name="experience"
-          rows={4}
-          maxLength={2000}
-          placeholder="Roles, projects, or skills relevant to this one"
-          className="w-full rounded-lg border border-white/10 bg-white/5 px-4 py-3 text-sm outline-none transition focus:border-[var(--color-brass)]"
-        />
-      </div>
-
-      <div>
-        <label htmlFor="apply-cover-letter" className="mb-1.5 block text-xs font-medium text-[var(--color-slate)]">
-          Why you, for this role
-        </label>
-        <textarea
-          id="apply-cover-letter"
-          name="coverLetter"
-          required
-          minLength={20}
-          rows={7}
-          placeholder="What have you built, and why does this particular role interest you?"
-          className="w-full rounded-lg border border-white/10 bg-white/5 px-4 py-3 text-sm outline-none transition focus:border-[var(--color-brass)]"
-        />
+        <div>
+          <label htmlFor="apply-source" className="field-label">
+            {tx("How did you hear about us?")}
+          </label>
+          <select id="apply-source" name="source" required defaultValue="" className="input">
+            <option value="" disabled>
+              {tx("Choose one")}
+            </option>
+            {heardFrom.map(({ value, label }) => (
+              <option key={value} value={value}>
+                {label ? tx(label) : value}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
 
       <ResumeUpload onUploaded={setResumeUrl} />
 
+      {/* People never see this field. Spam programs fill it in. */}
       <input type="text" name="website" tabIndex={-1} autoComplete="off" className="hidden" aria-hidden="true" />
 
-      {error && <p className="text-sm text-red-400">{error}</p>}
+      {problem && (
+        <p role="alert" className="font-semibold text-bad">
+          {problem}
+        </p>
+      )}
 
-      <button
-        type="submit"
-        disabled={loading}
-        className="inline-flex items-center gap-2 rounded-full bg-[var(--color-brass)] px-6 py-3 text-sm font-medium text-[var(--color-ink)] transition hover:opacity-90 disabled:opacity-60"
-      >
-        {loading && <Loader2 size={16} className="animate-spin" />}
-        {loading ? "Sending" : "Submit application"}
+      <button type="submit" disabled={sending} className="btn btn-action">
+        {sending ? tx("Sending") : tx("Send application")}
       </button>
     </form>
   );

@@ -13,11 +13,6 @@ export const pricingAr: Record<string, string> = {
   "Ongoing Care": "الرعاية المستمرة",
   "What keeps a platform healthy after launch. Recurring, not one-time.": "ما يُبقي منصتك سليمة بعد الإطلاق. خدمة متكررة، لا لمرة واحدة.",
 
-  // ---- Tiers ----
-  "Starter": "أساسي",
-  "Growth": "نمو",
-  "Institutional": "مؤسسي",
-
   // ---- Packages & bullets ----
   "School Portals": "بوابات المدارس",
   "Admissions and enrollment workflow": "إدارة القبول والتسجيل",
@@ -189,28 +184,8 @@ export const pricingAr: Record<string, string> = {
   "Ongoing upkeep available on a monthly arrangement after launch": "صيانة مستمرة متاحة باتفاق شهري بعد الإطلاق",
 
   // ---- Page copy ----
-  "Pricing": "الأسعار",
-  "Scoped by category, not guesswork": "نطاق محدد لكل فئة، لا تخمين",
-  "Every category below has a clear, fixed scope — the exact price is set on your consultation call.": "لكل فئة أدناه نطاق واضح ومحدد، ويُحدد السعر الدقيق في مكالمة الاستشارة.",
-  "Pricing is tailored, not listed.": "أسعار مفصّلة حسب مشروعك، لا قائمة ثابتة.",
-  "NOBS AGENT is a newly launched studio, and every project is scoped and quoted individually so you get a real number for your actual work, not a generic card price. Book a free consultation, walk through what you need, and leave with the exact figure.": "NOBS AGENT استوديو انطلق حديثًا، ويُحدَّد نطاق كل مشروع ويُسعَّر على حدة، فتحصل على رقم حقيقي لعملك الفعلي لا سعر عام. احجز استشارة مجانية، واشرح ما تحتاجه، واخرج بالرقم الدقيق.",
-  "Tailored pricing — book a free consultation for the exact number.": "سعر مفصّل حسب مشروعك، احجز استشارة مجانية لمعرفة الرقم الدقيق.",
-  "Start this": "ابدأ الآن",
   "AI Automation": "الأتمتة بالذكاء الاصطناعي",
-  "New": "جديد",
-  "Custom-built AI, shaped around what you actually need it to do: answering customers, helping your staff, or carrying out tasks in your systems with your approval. Every build is scoped to the client, so there's no price here. Book a consultation and we'll quote the specific work.": "ذكاء اصطناعي مبني خصيصًا لما تحتاجه فعلًا: الرد على العملاء، أو مساعدة فريقك، أو تنفيذ مهام في أنظمتك بموافقتك. يُحدَّد كل مشروع مع العميل، لذلك لا يوجد سعر هنا. احجز استشارة وسنقدّم لك عرض سعر للعمل المطلوب.",
-  "Get a custom quote": "اطلب عرض سعر مخصص",
-  "Need something that spans more than one category?": "تحتاج إلى شيء يشمل أكثر من فئة؟",
-  "A hotel that also wants a full brand identity, a school that wants a portal and a public site redesign, that's normal, not an edge case. Book a consultation and describe the whole scope, pricing for combined work is handled directly rather than by stacking category prices.": "فندق يريد أيضًا هوية تجارية كاملة، ومدرسة تريد بوابة وإعادة تصميم موقعها العام: هذا أمر طبيعي لا استثناء. احجز استشارة واشرح المشروع بالكامل، فسعر العمل المشترك يُحدد مباشرة لا بجمع أسعار كل فئة.",
-  "Every service, broken down": "كل خدمة بالتفصيل",
-  "Best for": "الأنسب لـ",
-  "Typical timeline": "المدة المعتادة",
   "What you get": "ما تحصل عليه",
-  "Example projects": "أمثلة على المشاريع",
-  "Typically 2–3 weeks for a standard build, longer for larger scope": "عادةً من أسبوعين إلى 3 أسابيع للمشروع العادي، وأطول للمشاريع الأكبر",
-  "Typically 2–3 weeks as a baseline, scoped up for custom systems": "عادةً من أسبوعين إلى 3 أسابيع كبداية، وأكثر للأنظمة المخصصة",
-  "Ongoing, starts once your platform is live, no fixed end date": "مستمرة، تبدأ بمجرد تشغيل منصتك، دون تاريخ انتهاء محدد",
-  "Discounts for Nigerians are much more.": "الخصومات للنيجيريين أكبر بكثير.",
 
   // ---- Built-in AI features & Packages rename ----
   "An AI assistant that answers students' and parents' common questions": "مساعد ذكاء اصطناعي يجيب عن الأسئلة الشائعة للطلاب وأولياء الأمور",
@@ -314,7 +289,4 @@ export const pricingAr: Record<string, string> = {
   "Variations of your social media visuals": "بدائل لتصاميمك على مواقع التواصل",
   "A human designer approves every final identity decision": "مصمم بشري يوافق على كل قرار نهائي للهوية",
   "Packages": "الباقات",
-  "AI built into every package": "ذكاء اصطناعي مدمج في كل باقة",
-  "AI handles the routine work automatically. Your team stays in control and steps in whenever judgment, approval, a sensitive matter or a personal response is needed.": "يتولى الذكاء الاصطناعي العمل الروتيني تلقائيًا. ويبقى فريقك متحكمًا ويتدخل كلما احتاج الأمر إلى تقدير أو موافقة أو التعامل مع أمر حساس أو رد شخصي.",
-  "See all packages": "عرض كل الباقات",
 };

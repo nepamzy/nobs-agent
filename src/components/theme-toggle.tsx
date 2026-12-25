@@ -3,28 +3,25 @@
 import { useTheme } from "next-themes";
 import { Moon, Sun } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useLanguage } from "@/lib/i18n/language-context";
 
 export function ThemeToggle() {
   const { theme, setTheme } = useTheme();
-  // Mount-detection guard: required so the server-rendered icon doesn't
-  // mismatch the client's resolved theme (next-themes reads localStorage).
+  const { tx } = useLanguage();
+  // The server can't know the saved theme, so the label waits for the page
+  // to be running in the browser.
   const [mounted, setMounted] = useState(false);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setMounted(true);
   }, []);
 
-  if (!mounted) return <div className="h-9 w-9" />;
-
-  const isDark = theme === "dark";
+  const isDark = mounted && theme === "dark";
 
   return (
-    <button
-      onClick={() => setTheme(isDark ? "light" : "dark")}
-      aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
-      className="relative flex h-9 w-9 items-center justify-center rounded-full border border-white/10 text-current transition hover:border-[var(--color-brass)] cursor-pointer"
-    >
-      {isDark ? <Sun size={16} /> : <Moon size={16} />}
+    <button type="button" onClick={() => setTheme(isDark ? "light" : "dark")} className="chip gap-2">
+      {isDark ? <Sun size={18} /> : <Moon size={18} />}
+      {isDark ? tx("Light mode") : tx("Dark mode")}
     </button>
   );
 }

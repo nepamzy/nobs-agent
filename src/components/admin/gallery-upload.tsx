@@ -1,111 +1,46 @@
 "use client";
 
-import { useState, type ChangeEvent } from "react";
+import { useState } from "react";
 import Image from "next/image";
-import { Loader2, ImageIcon, X } from "lucide-react";
+import { ImageIcon, X } from "lucide-react";
+import { UploadButton } from "@/components/admin/upload-button";
 
-export function GalleryUpload({
-  defaultValues = [],
-  folder = "nobs-agent/gallery",
-}: {
-  defaultValues?: string[];
-  folder?: string;
-}) {
-  const [urls, setUrls] = useState<string[]>(defaultValues);
-  const [uploading, setUploading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function handleFile(e: ChangeEvent<HTMLInputElement>) {
-    const files = Array.from(e.target.files ?? []);
-    if (files.length === 0) return;
-
-    setUploading(true);
-    setError(null);
-
-    try {
-      const uploaded: string[] = [];
-      for (const file of files) {
-        const sigRes = await fetch("/api/cloudinary/sign", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ folder }),
-        });
-        const sigJson = await sigRes.json();
-        if (!sigRes.ok) throw new Error(sigJson.error ?? "Could not get an upload signature.");
-
-        const { signature, timestamp, apiKey, cloudName, folder: signedFolder } = sigJson;
-
-        const uploadData = new FormData();
-        uploadData.append("file", file);
-        uploadData.append("api_key", apiKey);
-        uploadData.append("timestamp", String(timestamp));
-        uploadData.append("signature", signature);
-        uploadData.append("folder", signedFolder);
-
-        const uploadRes = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, {
-          method: "POST",
-          body: uploadData,
-        });
-        const uploadJson = await uploadRes.json();
-        if (!uploadRes.ok) throw new Error(uploadJson.error?.message ?? "Upload failed.");
-
-        uploaded.push(uploadJson.secure_url);
-      }
-      setUrls((prev) => [...prev, ...uploaded]);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Upload failed.");
-    } finally {
-      setUploading(false);
-      e.target.value = "";
-    }
-  }
-
-  function removeAt(index: number) {
-    setUrls((prev) => prev.filter((_, i) => i !== index));
-  }
+/** The extra pictures of a project, sent with its form as `gallery`. */
+export function GalleryUpload({ defaultValues = [] }: { defaultValues?: string[] }) {
+  const [urls, setUrls] = useState(defaultValues);
 
   return (
-    <div>
-      <label className="mb-1.5 block text-xs font-medium text-[var(--color-slate)]">
-        Gallery (multiple images)
-      </label>
-
-      {urls.map((url) => (
-        <input key={url} type="hidden" name="gallery" value={url} />
-      ))}
-
+    <fieldset>
+      <legend className="field-label">More pictures</legend>
       {urls.length > 0 && (
-        <div className="mb-3 grid grid-cols-4 gap-2 sm:grid-cols-6">
+        <ul className="mb-3 grid grid-cols-3 gap-2 sm:grid-cols-5">
           {urls.map((url, i) => (
-            <div key={url} className="group relative aspect-square overflow-hidden rounded-lg border border-white/10">
-              <Image src={url} alt="" fill sizes="(max-width: 640px) 25vw, 16vw" className="object-contain" />
+            <li key={url} className="relative aspect-square overflow-hidden rounded-xl border border-edge bg-white">
+              <input type="hidden" name="gallery" value={url} />
+              <Image src={url} alt="" fill sizes="(max-width: 640px) 33vw, 16vw" className="object-contain" />
               <button
                 type="button"
-                onClick={() => removeAt(i)}
-                className="absolute right-1 top-1 rounded-full bg-black/70 p-1 opacity-0 transition group-hover:opacity-100"
-                aria-label="Remove"
+                onClick={() => setUrls((all) => all.filter((other) => other !== url))}
+                className="absolute end-0 top-0 flex h-11 w-11 items-start justify-end p-1.5"
+                aria-label={`Remove picture ${i + 1}`}
               >
-                <X size={12} className="text-white" />
+                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-brand text-on-brand">
+                  <X size={16} aria-hidden="true" />
+                </span>
               </button>
-            </div>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
-
-      <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[var(--color-line)] px-3 py-2 text-xs font-medium transition hover:border-[var(--color-brass)]">
-        {uploading ? <Loader2 size={13} className="animate-spin" /> : <ImageIcon size={13} />}
-        {uploading ? "Uploading" : "Add images"}
-        <input
-          type="file"
-          accept="image/*"
-          multiple
-          className="hidden"
-          onChange={handleFile}
-          disabled={uploading}
-        />
-      </label>
-
-      {error && <p className="mt-1.5 text-xs text-red-400">{error}</p>}
-    </div>
+      <UploadButton
+        folder="nobs-agent/gallery"
+        accept="image/*"
+        multiple
+        onUploaded={(url) => setUrls((all) => [...all, url])}
+      >
+        <ImageIcon size={18} aria-hidden="true" />
+        Add pictures
+      </UploadButton>
+    </fieldset>
   );
 }

@@ -2,102 +2,56 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Download } from "lucide-react";
+import { useLanguage } from "@/lib/i18n/language-context";
 
-// Chrome/Edge/Android fire this when the site qualifies as installable —
-// same event, same capture pattern as InstallPromptModal (the one-time
-// site-wide banner). Multiple independent listeners on the same page each
-// get their own reference to the event with no conflict, so this button
-// and that banner can coexist without coordinating.
-type BeforeInstallPromptEvent = Event & {
-  prompt: () => Promise<void>;
-  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
-};
+type InstallEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: "accepted" | "dismissed" }> };
 
-function isIos(): boolean {
-  if (typeof navigator === "undefined") return false;
-  return /iphone|ipad|ipod/i.test(navigator.userAgent);
+function isInstalled(): boolean {
+  // Safari on an iPhone keeps its own flag for this.
+  const onIphone = (navigator as unknown as { standalone?: boolean }).standalone;
+  return window.matchMedia("(display-mode: standalone)").matches || onIphone === true;
 }
 
-function isStandalone(): boolean {
-  if (typeof window === "undefined") return false;
-  // iOS Safari never sets the standalone display-mode media query when
-  // launched from a home-screen icon — it has its own separate flag for it.
-  const iosStandalone = (navigator as unknown as { standalone?: boolean }).standalone;
-  return window.matchMedia("(display-mode: standalone)").matches || iosStandalone === true;
-}
-
-// A persistent "Install app" control for signed-in dashboards. Unlike
-// InstallPromptModal — a one-time banner shown once site-wide, then never
-// again once dismissed — this stays available any time someone wants to
-// install later, from wherever they actually spend time in the app.
-//
-// Renders nothing rather than a dead button: hidden once already installed,
-// and on browsers that neither fire `beforeinstallprompt` nor are iOS
-// Safari (which has its own manual "Add to Home Screen" flow), there's
-// genuinely no install action to offer.
-export function InstallButton({ className }: { className?: string }) {
-  const [installable, setInstallable] = useState(false);
-  const [iosSupported, setIosSupported] = useState(false);
-  const [showIosHint, setShowIosHint] = useState(false);
-  const deferredPrompt = useRef<BeforeInstallPromptEvent | null>(null);
+/** Puts the site on the phone's home screen. Not shown where that can't be done. */
+export function InstallButton() {
+  const { tx } = useLanguage();
+  const [way, setWay] = useState<"ask" | "iphone" | null>(null);
+  const [showHow, setShowHow] = useState(false);
+  const waiting = useRef<InstallEvent | null>(null);
 
   useEffect(() => {
-    if (isStandalone()) return;
-
-    function handlePrompt(e: Event) {
-      e.preventDefault();
-      deferredPrompt.current = e as BeforeInstallPromptEvent;
-      setInstallable(true);
-    }
-    window.addEventListener("beforeinstallprompt", handlePrompt);
-
-    if (isIos()) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setIosSupported(true);
-    }
-
-    return () => window.removeEventListener("beforeinstallprompt", handlePrompt);
+    if (isInstalled()) return;
+    const keep = (event: Event) => {
+      event.preventDefault();
+      waiting.current = event as InstallEvent;
+      setWay("ask");
+    };
+    window.addEventListener("beforeinstallprompt", keep);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (/iphone|ipad|ipod/i.test(navigator.userAgent)) setWay("iphone");
+    return () => window.removeEventListener("beforeinstallprompt", keep);
   }, []);
 
-  async function handleClick() {
-    if (deferredPrompt.current) {
-      const prompt = deferredPrompt.current;
-      deferredPrompt.current = null;
-      await prompt.prompt();
-      const { outcome } = await prompt.userChoice;
-      if (outcome === "accepted") setInstallable(false);
-      return;
-    }
-    if (iosSupported) setShowIosHint((v) => !v);
+  async function install() {
+    if (way === "iphone") return setShowHow(!showHow);
+    const event = waiting.current;
+    if (!event) return;
+    waiting.current = null;
+    await event.prompt();
+    if ((await event.userChoice).outcome === "accepted") setWay(null);
   }
 
-  if (!installable && !iosSupported) return null;
+  if (!way) return null;
 
   return (
-    <div className={className ? "relative w-full" : "relative inline-block"}>
-      <button
-        type="button"
-        onClick={handleClick}
-        className={
-          className ??
-          "flex items-center gap-2 text-sm text-[var(--color-slate)] transition hover:text-[var(--color-brass)]"
-        }
-      >
-        <Download size={className ? 16 : 15} />
-        Install app
+    <>
+      <button type="button" onClick={install} aria-expanded={way === "iphone" ? showHow : undefined} className="tool">
+        <Download size={18} aria-hidden="true" />
+        {tx("Install app")}
       </button>
-      {showIosHint && (
-        <div className="absolute left-0 top-full z-20 mt-1 w-64 rounded-lg border border-[var(--color-line)] bg-[var(--color-ink)] p-3 text-xs text-[var(--color-slate)] shadow-lg">
-          Tap the Share icon in Safari, then &quot;Add to Home Screen&quot;.
-          <button
-            type="button"
-            onClick={() => setShowIosHint(false)}
-            className="mt-2 block text-[var(--color-brass)] underline underline-offset-4"
-          >
-            Got it
-          </button>
-        </div>
+      {showHow && (
+        <p className="px-4 pb-2 text-muted">{tx("Tap the Share icon in Safari, then “Add to Home Screen”.")}</p>
       )}
-    </div>
+    </>
   );
 }

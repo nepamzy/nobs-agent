@@ -28,8 +28,8 @@ export default async function AdminBlogPage() {
       {posts.length === 0 ? (
         <div className="glass rounded-2xl p-5 text-muted sm:p-6">
           <p>
-            You have no posts of your own yet. Until you publish one, the blog shows {fallbackPosts.length} articles that
-            came with the website.
+            You have no posts of your own yet. The blog shows {fallbackPosts.length} articles that came with the website.
+            Once you publish your first post they are in this list too, and you can edit or delete each one.
           </p>
           <form action={importFallbackPosts} className="mt-3">
             <ConfirmSubmit

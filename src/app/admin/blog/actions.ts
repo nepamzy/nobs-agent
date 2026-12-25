@@ -50,6 +50,7 @@ export async function savePost(data: FormData): Promise<Saved> {
   const before = id ? await prisma.blogPost.findUnique({ where: { id }, select: { publishedAt: true } }) : null;
   if (id && !before) return { ok: false, error: "This post was deleted." };
 
+  if (published) await keepFallbackPosts();
   // The date is the day it first went on the website, not the last save.
   const post = { ...parsed.data, published, publishedAt: published ? (before?.publishedAt ?? new Date()) : (before?.publishedAt ?? null) };
   if (id) {
@@ -71,12 +72,11 @@ export async function deletePost(data: FormData) {
 }
 
 /**
- * While there are no posts of your own, the blog shows the 14 articles from
+ * While no post of our own is public, the blog shows the articles from
  * src/lib/data/blog.ts. This copies them into the database, where each one can
  * be edited or deleted. A copy that already exists is left as it is.
  */
-export async function importFallbackPosts() {
-  await requireStaff();
+async function copyFallbackPosts() {
   await prisma.blogPost.createMany({
     data: fallbackPosts.map((post) => ({
       title: post.title,
@@ -90,6 +90,16 @@ export async function importFallbackPosts() {
     })),
     skipDuplicates: true,
   });
+}
+
+/** The first post of our own joins those articles. Links to them keep working. */
+async function keepFallbackPosts() {
+  if ((await prisma.blogPost.count({ where: { published: true } })) === 0) await copyFallbackPosts();
+}
+
+export async function importFallbackPosts() {
+  await requireStaff();
+  await copyFallbackPosts();
   refreshSite();
 }
 
@@ -97,6 +107,7 @@ export async function togglePublished(data: FormData) {
   await requireStaff();
   const id = String(data.get("id"));
   const published = data.get("published") !== "true";
+  if (published) await keepFallbackPosts();
   const before = await prisma.blogPost.findUnique({ where: { id }, select: { publishedAt: true } });
   await prisma.blogPost.update({
     where: { id },

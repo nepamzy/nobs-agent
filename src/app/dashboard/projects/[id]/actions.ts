@@ -3,11 +3,13 @@
 import { notifyFlowmint } from "@/lib/flowmint";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { auth } from "@/auth";
-import { getSiteUrl } from "@/lib/env";
+import { siteBase } from "@/lib/email-layout";
 import { prisma } from "@/lib/prisma";
-import { notifyAdminsPush, sendPushToUser } from "@/lib/push";
+import { notifyAdminsPush } from "@/lib/push";
 import { notifyStudio } from "@/lib/studio-email";
+import { quarterOfAnHourAgo, tellClient } from "@/lib/tell-client";
 
 const commentSchema = z.object({
   projectId: z.string().min(1),
@@ -34,28 +36,37 @@ export async function postProjectComment(formData: FormData) {
   });
   if (!project || (!isStaff && project.clientUserId !== session.user.id)) throw new Error("Not authorized.");
 
+  const { user } = session;
+  const alreadyTold = await prisma.message.count({
+    where: { senderId: user.id, projectId, readAt: null, createdAt: { gt: quarterOfAnHourAgo() } },
+  });
   await prisma.message.create({
-    data: { senderId: session.user.id, projectId, body },
+    data: { senderId: user.id, projectId, body },
   });
 
   // The other side hears about it, so nobody has to keep looking.
-  const from = session.user.name ?? "A client";
-  const start = body.length > 120 ? `${body.slice(0, 120)}…` : body;
   if (!isStaff) {
     const page = `/admin/portfolio/${projectId}/edit#messages`;
-    await notifyAdminsPush({ title: `${from} wrote about ${project.title}`, body: start, url: page });
-    await notifyStudio({
-      subject: `${from} wrote about ${project.title}`,
-      message: body,
-      rows: [["Project", project.title]],
-      link: { href: `${getSiteUrl()}${page}`, label: "Open the project" },
-      replyTo: session.user.email ?? undefined,
+    const subject = `${user.name ?? "A client"} wrote about ${project.title}`;
+    after(async () => {
+      await notifyAdminsPush({ title: subject, body: body.slice(0, 120), url: page });
+      if (alreadyTold > 0) return;
+      await notifyStudio({
+        subject,
+        message: body,
+        rows: [["Project", project.title]],
+        link: { href: `${siteBase()}${page}`, label: "Open the project" },
+        replyTo: user.email ?? undefined,
+      });
     });
   } else if (project.clientUserId) {
-    const link = `/dashboard/projects/${projectId}`;
-    const title = `New message about ${project.title}`;
-    await prisma.notification.create({ data: { userId: project.clientUserId, title, body: start, link } });
-    await sendPushToUser(project.clientUserId, { title, body: start, url: link });
+    await tellClient(project.clientUserId, {
+      title: `New message about ${project.title}`,
+      subject: `NOBS AGENT wrote about ${project.title}`,
+      text: body,
+      link: `/dashboard/projects/${projectId}`,
+      button: "Read and answer",
+    });
   }
   notifyFlowmint("project_message_sent", {
     projectId,
@@ -91,9 +102,27 @@ export async function uploadClientFile(formData: FormData) {
   const project = await prisma.project.findUnique({ where: { id: projectId } });
   if (!project || (!isStaff && project.clientUserId !== session.user.id)) throw new Error("Not authorized.");
 
-  await prisma.projectFile.create({
-    data: { projectId, url, fileName, uploadedByRole: session.user.role },
+  const { user } = session;
+  const alreadyTold = await prisma.projectFile.count({
+    where: { projectId, uploadedByRole: user.role, createdAt: { gt: quarterOfAnHourAgo() } },
   });
+  await prisma.projectFile.create({
+    data: { projectId, url, fileName, uploadedByRole: user.role },
+  });
+
+  if (!isStaff && alreadyTold === 0) {
+    after(() =>
+      notifyStudio({
+        subject: `${user.name ?? "A client"} added a file to ${project.title}`,
+        rows: [
+          ["Project", project.title],
+          ["File", fileName],
+        ],
+        link: { href: `${siteBase()}/admin/portfolio/${projectId}/edit`, label: "Open the project" },
+        replyTo: user.email ?? undefined,
+      }),
+    );
+  }
 
   revalidatePath(`/dashboard/projects/${projectId}`);
   revalidatePath(`/admin/portfolio/${projectId}/edit`);

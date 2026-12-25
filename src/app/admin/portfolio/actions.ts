@@ -12,6 +12,7 @@ import { prisma } from "@/lib/prisma";
 import { projectNews } from "@/lib/project-email";
 import { sendPushToUser } from "@/lib/push";
 import { refreshSite } from "@/lib/refresh-site";
+import { tellClient } from "@/lib/tell-client";
 import { uniqueSlug } from "@/lib/unique-slug";
 
 const SIGN_IN = "Sign in again as an admin, then save once more.";
@@ -254,7 +255,19 @@ export async function addProjectFile(data: FormData) {
   const { projectId, url, fileName } = z
     .object({ projectId: text.min(1), url: text.url(), fileName: text.min(1).max(200) })
     .parse(Object.fromEntries(data.entries()));
-  await prisma.projectFile.create({ data: { projectId, url, fileName, uploadedByRole: session.user.role } });
+  const { project } = await prisma.projectFile.create({
+    data: { projectId, url, fileName, uploadedByRole: session.user.role },
+    select: { project: { select: { title: true, clientUserId: true } } },
+  });
+  if (project.clientUserId) {
+    await tellClient(project.clientUserId, {
+      title: `New file for ${project.title}`,
+      subject: `NOBS AGENT sent you a file for ${project.title}`,
+      text: `We added ${fileName} to ${project.title}. You can download it in your account.`,
+      link: `/dashboard/projects/${projectId}`,
+      button: "Open your project",
+    });
+  }
   revalidatePath(projectPage(projectId));
   revalidatePath("/dashboard", "layout");
 }

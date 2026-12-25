@@ -1,159 +1,117 @@
 "use server";
 
-import { z } from "zod";
-import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { z } from "zod";
 import { auth } from "@/auth";
-import { prisma } from "@/lib/prisma";
+import type { Saved } from "@/app/admin/bookings/actions";
 import { fallbackPosts } from "@/lib/data/blog";
+import { prisma } from "@/lib/prisma";
+import { refreshSite } from "@/lib/refresh-site";
+import { uniqueSlug } from "@/lib/unique-slug";
 
-async function requireAdmin() {
+async function isStaff() {
   const session = await auth();
-  if (!session || (session.user.role !== "ADMIN" && session.user.role !== "STAFF")) {
-    throw new Error("Not authorized.");
-  }
+  return session?.user.role === "ADMIN" || session?.user.role === "STAFF";
 }
 
-function slugify(input: string) {
-  return input
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/(^-|-$)/g, "");
+async function requireStaff() {
+  if (!(await isStaff())) throw new Error("Not authorized.");
 }
+
+const orNothing = (max: number, problem: string) =>
+  z
+    .string()
+    .trim()
+    .max(max, problem)
+    .transform((value) => value || null);
 
 const postSchema = z.object({
-  title: z.string().trim().min(2).max(200),
-  excerpt: z.string().trim().min(2).max(300),
-  content: z.string().trim().min(10),
-  category: z.string().trim().max(100).optional().or(z.literal("")),
+  title: z.string().trim().min(2, "Give the post a title.").max(200, "The title is too long."),
+  excerpt: z
+    .string()
+    .trim()
+    .min(2, "Say in a sentence what the post is about.")
+    .max(300, "Keep the short text under 300 letters."),
+  content: z.string().trim().min(10, "Write the post first."),
+  category: orNothing(100, "The topic is too long."),
   postType: z.enum(["ARTICLE", "BUILD_LOG"]).default("ARTICLE"),
-  coverImage: z.string().trim().max(500).optional().or(z.literal("")),
-  metaTitle: z.string().trim().max(200).optional().or(z.literal("")),
-  metaDescription: z.string().trim().max(300).optional().or(z.literal("")),
+  coverImage: orNothing(500, "The address of the picture is too long."),
+  metaTitle: orNothing(200, "The title for Google is too long."),
+  metaDescription: orNothing(300, "Keep the text for Google under 300 letters."),
 });
 
-export async function createPost(formData: FormData) {
-  await requireAdmin();
+export async function savePost(data: FormData): Promise<Saved> {
+  if (!(await isStaff())) return { ok: false, error: "Sign in again as an admin, then save once more." };
+  const parsed = postSchema.safeParse(Object.fromEntries(data.entries()));
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
 
-  const parsed = postSchema.safeParse(Object.fromEntries(formData.entries()));
-  if (!parsed.success) throw new Error(parsed.error.issues[0]?.message ?? "Invalid input.");
+  const id = String(data.get("id") ?? "");
+  const published = data.get("published") === "on";
+  const before = id ? await prisma.blogPost.findUnique({ where: { id }, select: { publishedAt: true } }) : null;
+  if (id && !before) return { ok: false, error: "This post was deleted." };
 
-  const data = parsed.data;
-  const slug = slugify(String(formData.get("slug") || data.title));
-  const published = formData.get("published") === "on";
-
-  await prisma.blogPost.create({
-    data: {
-      title: data.title,
-      slug,
-      excerpt: data.excerpt,
-      content: data.content,
-      category: data.category || null,
-      postType: data.postType,
-      coverImage: data.coverImage || null,
-      metaTitle: data.metaTitle || null,
-      metaDescription: data.metaDescription || null,
-      published,
-      publishedAt: published ? new Date() : null,
-    },
-  });
-
-  revalidatePath("/admin/blog");
-  revalidatePath("/blog");
+  if (published) await keepFallbackPosts();
+  // The date is the day it first went on the website, not the last save.
+  const post = { ...parsed.data, published, publishedAt: published ? (before?.publishedAt ?? new Date()) : (before?.publishedAt ?? null) };
+  if (id) {
+    await prisma.blogPost.update({ where: { id }, data: post });
+    refreshSite();
+    return { ok: true };
+  }
+  const slug = await uniqueSlug(post.title, (slug) => prisma.blogPost.findUnique({ where: { slug }, select: { id: true } }));
+  await prisma.blogPost.create({ data: { ...post, slug } });
+  refreshSite();
   redirect("/admin/blog");
 }
 
-export async function updatePost(formData: FormData) {
-  await requireAdmin();
-
-  const id = formData.get("id");
-  if (typeof id !== "string") throw new Error("Missing post id.");
-
-  const parsed = postSchema.safeParse(Object.fromEntries(formData.entries()));
-  if (!parsed.success) throw new Error(parsed.error.issues[0]?.message ?? "Invalid input.");
-
-  const data = parsed.data;
-  const published = formData.get("published") === "on";
-
-  const existing = await prisma.blogPost.findUnique({ where: { id } });
-
-  await prisma.blogPost.update({
-    where: { id },
-    data: {
-      title: data.title,
-      excerpt: data.excerpt,
-      content: data.content,
-      category: data.category || null,
-      postType: data.postType,
-      coverImage: data.coverImage || null,
-      metaTitle: data.metaTitle || null,
-      metaDescription: data.metaDescription || null,
-      published,
-      // Only stamp publishedAt the first time a post goes live, so
-      // re-saving an already-published post doesn't bump its date.
-      publishedAt: published ? (existing?.publishedAt ?? new Date()) : null,
-    },
-  });
-
-  revalidatePath("/admin/blog");
-  revalidatePath("/blog");
+export async function deletePost(data: FormData) {
+  await requireStaff();
+  await prisma.blogPost.delete({ where: { id: String(data.get("id")) } });
+  refreshSite();
   redirect("/admin/blog");
 }
 
-export async function deletePost(formData: FormData) {
-  await requireAdmin();
-  const id = formData.get("id");
-  if (typeof id !== "string") throw new Error("Missing post id.");
-
-  await prisma.blogPost.delete({ where: { id } });
-  revalidatePath("/admin/blog");
-  revalidatePath("/blog");
-}
-
-// The public /blog page falls back to these same 14 sample articles
-// (src/lib/data/blog.ts) whenever the real table is empty, so a site with
-// zero authored posts still looks presentable. This turns them into real,
-// editable/deletable rows — safe to click more than once: skipDuplicates
-// means an already-imported post (matched by its slug) is left untouched,
-// never overwriting edits made to it since.
-export async function importFallbackPosts() {
-  await requireAdmin();
-
+/**
+ * While no post of our own is public, the blog shows the articles from
+ * src/lib/data/blog.ts. This copies them into the database, where each one can
+ * be edited or deleted. A copy that already exists is left as it is.
+ */
+async function copyFallbackPosts() {
   await prisma.blogPost.createMany({
-    data: fallbackPosts.map((p) => ({
-      title: p.title,
-      slug: p.slug,
-      excerpt: p.excerpt,
-      content: p.content.join("\n\n"),
-      category: p.category,
-      postType: p.postType === "build_log" ? "BUILD_LOG" : "ARTICLE",
+    data: fallbackPosts.map((post) => ({
+      title: post.title,
+      slug: post.slug,
+      excerpt: post.excerpt,
+      content: post.content.join("\n\n"),
+      category: post.category,
+      postType: post.postType === "build_log" ? "BUILD_LOG" : "ARTICLE",
       published: true,
-      publishedAt: new Date(p.publishedAt),
+      publishedAt: new Date(post.publishedAt),
     })),
     skipDuplicates: true,
   });
-
-  revalidatePath("/admin/blog");
-  revalidatePath("/blog");
 }
 
-export async function togglePublished(formData: FormData) {
-  await requireAdmin();
-  const id = formData.get("id");
-  const published = formData.get("published") === "true";
-  if (typeof id !== "string") throw new Error("Missing post id.");
+/** The first post of our own joins those articles. Links to them keep working. */
+async function keepFallbackPosts() {
+  if ((await prisma.blogPost.count({ where: { published: true } })) === 0) await copyFallbackPosts();
+}
 
-  const existing = await prisma.blogPost.findUnique({ where: { id } });
+export async function importFallbackPosts() {
+  await requireStaff();
+  await copyFallbackPosts();
+  refreshSite();
+}
 
+export async function togglePublished(data: FormData) {
+  await requireStaff();
+  const id = String(data.get("id"));
+  const published = data.get("published") !== "true";
+  if (published) await keepFallbackPosts();
+  const before = await prisma.blogPost.findUnique({ where: { id }, select: { publishedAt: true } });
   await prisma.blogPost.update({
     where: { id },
-    data: {
-      published: !published,
-      publishedAt: !published ? (existing?.publishedAt ?? new Date()) : existing?.publishedAt,
-    },
+    data: { published, publishedAt: before?.publishedAt ?? (published ? new Date() : null) },
   });
-
-  revalidatePath("/admin/blog");
-  revalidatePath("/blog");
+  refreshSite();
 }

@@ -1,108 +1,116 @@
 "use client";
 
 import Link from "next/link";
-import Image from "next/image";
-import { siteContent } from "@/lib/content";
-import { companyFacts } from "@/lib/company-facts";
+import { usePathname } from "next/navigation";
+import { Mail, MapPin, Phone } from "lucide-react";
+import { AskSection } from "@/components/ask-section";
+import { LanguageChoice } from "@/components/language-choice";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { WhatsAppLink } from "@/components/whatsapp-link";
+import { contactDetails } from "@/lib/contact-details";
+import { BRAND, footerNav } from "@/lib/content";
 import { useLanguage } from "@/lib/i18n/language-context";
+import { isPortalPath } from "@/lib/portal-path";
 
-const columns = [
-  {
-    title: "Studio",
-    titleKey: "footer_studio",
-    links: [
-      { label: "About", href: "/about" },
-      { label: "Careers", href: "/careers" },
-      { label: "Blog", href: "/blog" },
-      { label: "Resources", href: "/resources" },
-    ],
-  },
-  {
-    title: "Work",
-    titleKey: "footer_work",
-    links: [
-      { label: "Portfolio", href: "/portfolio" },
-      { label: "Case Studies", href: "/case-studies" },
-      { label: "Testimonials", href: "/testimonials" },
-    ],
-  },
-  {
-    title: "Engage",
-    titleKey: "footer_engage",
-    links: [
-      { label: "Services", href: "/services" },
-      { label: "Packages", href: "/pricing" },
-      { label: "Book a call", href: "/booking" },
-      { label: "Client portal", href: "/dashboard" },
-    ],
-  },
-  {
-    title: "Legal",
-    titleKey: "footer_legal",
-    links: [
-      { label: "Privacy Policy", href: "/privacy" },
-      { label: "Terms", href: "/terms" },
-      { label: "FAQ", href: "/faq" },
-      { label: "Contact", href: "/contact" },
-    ],
-  },
-];
+// Pages that already end with, or are, a way to get in touch.
+const NO_INVITE = ["/", "/start", "/booking", "/contact", "/login", "/signup", "/forgot-password", "/privacy", "/terms"];
+
+function hasInvite(pathname: string) {
+  if (NO_INVITE.includes(pathname)) return false;
+  return !["/pay/", "/invoice/", "/receipt/", "/reset-password/", "/review/", "/careers", "/for/", "/partner/"].some((p) =>
+    pathname.startsWith(p),
+  );
+}
 
 export function SiteFooter() {
-  const { t } = useLanguage();
-  return (
-    <>
-      <div className="border-t border-[var(--color-line)] bg-[var(--color-brass)] px-6 py-12">
-        <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 text-center sm:flex-row sm:text-left">
-          <p className="font-[family-name:var(--font-display)] text-2xl font-medium text-[var(--color-ink)]">
-            {t("footer_cta")}
-          </p>
-          <Link
-            href="/booking"
-            className="shrink-0 rounded-full bg-[var(--color-ink)] px-6 py-3 text-sm font-medium text-[var(--color-paper)] transition hover:opacity-90"
-          >
-            {t("footer_cta_button")}
-          </Link>
-        </div>
-      </div>
-      <footer className="border-t border-[var(--color-line)] px-6 py-16">
-      <div className="mx-auto max-w-7xl">
-        <div className="grid grid-cols-2 gap-10 md:grid-cols-6">
-          <div className="col-span-2">
-            <Image src="/logo-full.svg" alt={siteContent.brand} width={200} height={57} className="h-10 w-auto" />
-            <p className="mt-4 font-[family-name:var(--font-mono)] text-xs font-semibold uppercase tracking-[0.2em] text-[var(--color-brass)]">
-              {companyFacts.tagline}
-            </p>
-            <p className="mt-2 max-w-xs text-sm text-[var(--color-slate)]">
-              {siteContent.footer.tagline}
-            </p>
-          </div>
-          {columns.map((col) => (
-            <div key={col.title}>
-              <p className="mb-3 text-xs font-medium uppercase tracking-wider text-[var(--color-slate)]">
-                {t(col.titleKey)}
-              </p>
-              <ul className="space-y-2">
-                {col.links.map((l) => (
-                  <li key={l.href}>
-                    <Link
-                      href={l.href}
-                      className="text-sm text-[var(--color-slate)] transition hover:text-[var(--color-brass)]"
-                    >
-                      {l.label}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </div>
-        <div className="mt-14 flex flex-col gap-3 border-t border-[var(--color-line)] pt-6 text-xs text-[var(--color-slate)] sm:flex-row sm:items-center sm:justify-between">
-          <p>{siteContent.footer.copyright}</p>
-          <p className="font-[family-name:var(--font-mono)]">Kaduna, Nigeria</p>
-        </div>
-      </div>
+  const pathname = usePathname();
+  const { tx } = useLanguage();
+  const { email, phone, phoneHref } = contactDetails();
+
+  const settings = (
+    <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+      <LanguageChoice />
+      <ThemeToggle />
+    </div>
+  );
+
+  // Signed in, the page itself is what matters, so only the settings follow it.
+  if (isPortalPath(pathname)) {
+    return (
+      <footer className="on-brand dark:bg-brand-deep print:hidden">
+        <div className="wrap py-8">{settings}</div>
       </footer>
-    </>
+    );
+  }
+
+  return (
+    <div className="print:hidden">
+      {hasInvite(pathname) && (
+        // The "page not found" page has no address of its own, so it asks for this in its markup.
+        <div className="[body:has([data-no-invite])_&]:hidden">
+          <AskSection />
+        </div>
+      )}
+
+      <footer className="on-brand dark:bg-brand-deep">
+        <div className="wrap py-14 lg:py-20">
+          <p className="display-md max-w-xl">{tx("Real systems, not templates.")}</p>
+
+          <div className="mt-10 grid gap-x-8 gap-y-10 lg:grid-cols-[1.25fr_2fr] lg:gap-x-16">
+            <ul className="grid content-start gap-1">
+              <li>
+                <WhatsAppLink className="inline-flex min-h-11 items-center gap-3 font-semibold hover:underline" />
+              </li>
+              {phone && (
+                <li>
+                  <a href={phoneHref} className="inline-flex min-h-11 items-center gap-3 font-semibold hover:underline">
+                    <Phone size={20} className="shrink-0" />
+                    <span dir="ltr">{phone}</span>
+                  </a>
+                </li>
+              )}
+              <li>
+                <a
+                  href={`mailto:${email}`}
+                  className="inline-flex min-h-11 items-center gap-3 break-all font-semibold hover:underline"
+                >
+                  <Mail size={20} className="shrink-0" />
+                  {email}
+                </a>
+              </li>
+              <li className="flex min-h-11 items-center gap-3 text-muted">
+                <MapPin size={20} className="shrink-0" />
+                {tx("Kaduna, Nigeria")}
+              </li>
+            </ul>
+
+            <div className="grid grid-cols-2 gap-x-6 gap-y-8 sm:grid-cols-4">
+              {footerNav.map((group) => (
+                <div key={group.title}>
+                  <h2 className="font-bold">{tx(group.title)}</h2>
+                  <ul className="mt-1.5">
+                    {group.links.map((link) => (
+                      <li key={link.href}>
+                        <Link
+                          href={link.href}
+                          className="inline-flex min-h-10 items-center text-muted hover:text-fg hover:underline"
+                        >
+                          {tx(link.label)}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="mt-12 border-t border-line pt-7">{settings}</div>
+          <p className="mt-7 text-sm text-muted">
+            © {new Date().getFullYear()} {BRAND}
+          </p>
+        </div>
+      </footer>
+    </div>
   );
 }

@@ -3,8 +3,9 @@
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { auth } from "@/auth";
+import { getSiteUrl } from "@/lib/env";
 import { prisma } from "@/lib/prisma";
-import { sendBrevoEmail } from "@/lib/brevo";
+import { notifyStudio } from "@/lib/studio-email";
 
 const replySchema = z
   .object({
@@ -14,7 +15,7 @@ const replySchema = z
     attachmentName: z.string().trim().max(200).optional().or(z.literal("")),
   })
   .refine((d) => d.body.length > 0 || !!d.attachmentUrl, {
-    message: "Write something or attach a file.",
+    message: "Write something or add a file first.",
   });
 
 export async function postClientInquiryReply(formData: FormData) {
@@ -32,32 +33,37 @@ export async function postClientInquiryReply(formData: FormData) {
   const { contactMessageId, attachmentUrl, attachmentName } = parsed.data;
   const body = parsed.data.body || "(attachment)";
 
-  // Ownership check: this inquiry's email must match the logged-in
-  // client's own email, never someone else's.
+  // Ownership check: only the account that sent this inquiry can add to it.
   const inquiry = await prisma.contactMessage.findUnique({ where: { id: contactMessageId } });
-  if (!inquiry || inquiry.email !== session.user.email) {
+  if (!inquiry || inquiry.userId !== session.user.id) {
     throw new Error("Not authorized.");
   }
 
-  await prisma.inquiryReply.create({
+  // It is waiting for us again, so it goes back to the top of our inbox.
+  await prisma.contactMessage.update({
+    where: { id: contactMessageId },
     data: {
-      contactMessageId,
-      fromAdmin: false,
-      body,
-      attachmentUrl: attachmentUrl || null,
-      attachmentName: attachmentName || null,
+      handled: false,
+      replies: {
+        create: {
+          fromAdmin: false,
+          body,
+          attachmentUrl: attachmentUrl || null,
+          attachmentName: attachmentName || null,
+        },
+      },
     },
   });
 
-  if (process.env.BREVO_API_KEY && process.env.STUDIO_NOTIFICATION_EMAIL) {
-    await sendBrevoEmail({
-      to: [{ email: process.env.STUDIO_NOTIFICATION_EMAIL }],
-      subject: `Reply from ${inquiry.name} on their inquiry`,
-      htmlContent: `<p>${body.replace(/\n/g, "<br>")}</p>`,
-      replyTo: inquiry.email,
-    });
-  }
+  await notifyStudio({
+    subject: `${inquiry.name} answered on their enquiry`,
+    message: body,
+    rows: [["Attachment", attachmentUrl]],
+    link: { href: `${getSiteUrl()}/admin/inquiries/${contactMessageId}`, label: "Answer" },
+    replyTo: inquiry.email,
+  });
 
   revalidatePath("/dashboard/inquiries");
   revalidatePath(`/admin/inquiries/${contactMessageId}`);
+  revalidatePath("/admin/inbox");
 }

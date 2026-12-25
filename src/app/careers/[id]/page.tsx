@@ -2,7 +2,11 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
 import { ApplyForm } from "@/components/apply-form";
-import { Breadcrumbs } from "@/components/breadcrumbs";
+import { PageHeader } from "@/components/page-header";
+import { RichText } from "@/components/rich-text";
+import { excerpt } from "@/lib/excerpt";
+import { T } from "@/lib/i18n/language-context";
+import { pageMeta } from "@/lib/page-meta";
 
 export async function generateMetadata({
   params,
@@ -13,13 +17,12 @@ export async function generateMetadata({
   try {
     const job = await prisma.job.findUnique({ where: { id } });
     if (!job) return {};
-    return {
+    return pageMeta({
       title: job.title,
-      description: job.description.slice(0, 160),
-      alternates: {
-        canonical: `/careers/${id}`,
-      },
-    };
+      description: excerpt(job.description, 155),
+      path: `/careers/${id}`,
+      picture: null,
+    });
   } catch {
     return {};
   }
@@ -32,55 +35,36 @@ export default async function JobDetailPage({
 }) {
   const { id } = await params;
 
-  let job;
-  try {
-    job = await prisma.job.findUnique({ where: { id } });
-  } catch {
-    job = null;
-  }
+  const job = await prisma.job.findUnique({ where: { id } });
 
   if (!job || !job.active) notFound();
 
   return (
-    <div className="mx-auto max-w-2xl px-6 py-24">
-      <Breadcrumbs
-        items={[
-          { label: "Home", href: "/" },
-          { label: "Careers", href: "/careers" },
-          { label: job.title },
-        ]}
+    <>
+      <PageHeader
+        title={job.title}
+        lead={[job.department, job.location, job.type].filter(Boolean).join(", ")}
+        crumbs={[{ label: "Home", href: "/" }, { label: "Careers", href: "/careers" }, { label: job.title }]}
       />
-      <p className="mb-3 font-[family-name:var(--font-mono)] text-xs uppercase tracking-wider text-[var(--color-brass)]">
-        {job.department ? `${job.department} · ` : ""}
-        {job.location} · {job.type}
-      </p>
-      <h1 className="font-[family-name:var(--font-display)] text-3xl font-medium tracking-tight sm:text-4xl">
-        {job.title}
-      </h1>
-
-      <div className="mt-8 space-y-3 text-sm leading-relaxed text-[var(--color-slate)]">
-        {job.description.split("\n\n").map((para: string, i: number) => (
-          <p key={i}>{para}</p>
-        ))}
-      </div>
-
-      {job.requirements && (
-        <div className="mt-8">
-          <h2 className="mb-3 font-[family-name:var(--font-display)] text-lg font-medium">
-            What we&apos;re looking for
-          </h2>
-          <div className="space-y-2 text-sm leading-relaxed text-[var(--color-slate)]">
-            {job.requirements.split("\n\n").map((para: string, i: number) => (
-              <p key={i}>{para}</p>
-            ))}
-          </div>
+      <div className="wrap section grid gap-12 lg:grid-cols-[1fr_1.05fr] lg:gap-20">
+        <div className="space-y-10">
+          <RichText text={job.description} className="text-lg" />
+          {job.requirements && (
+            <section>
+              <h2 className="text-2xl font-bold">
+                <T>What we are looking for</T>
+              </h2>
+              <RichText text={job.requirements} className="mt-3 text-lg" />
+            </section>
+          )}
         </div>
-      )}
-
-      <h2 className="mt-10 mb-4 font-[family-name:var(--font-display)] text-lg font-medium">
-        Apply
-      </h2>
-      <ApplyForm jobId={job.id} />
-    </div>
+        <section>
+          <h2 className="mb-5 text-2xl font-bold">
+            <T>Apply for this role</T>
+          </h2>
+          <ApplyForm jobId={job.id} />
+        </section>
+      </div>
+    </>
   );
 }

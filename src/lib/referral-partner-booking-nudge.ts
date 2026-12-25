@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { sendBrevoEmail } from "@/lib/brevo";
-import { buildPartnerBookingNudgeHtml } from "@/lib/partner-email";
+import { partnerBookingNudge } from "@/lib/partner-email";
 
 const NUDGE_INTERVAL_DAYS = 14;
 
@@ -45,10 +45,9 @@ export async function checkAndSendBookingNudges(now: Date = new Date()): Promise
       if (unbooked.length > 0 && process.env.BREVO_API_KEY && partner.user.emailNotifications) {
         await sendBrevoEmail({
           to: [{ email: partner.user.email, name: partner.user.name }],
-          subject: "A quick nudge on your referral",
-          htmlContent: buildPartnerBookingNudgeHtml({
+          ...partnerBookingNudge({
             partnerName: partner.user.name,
-            unbookedClientNames: unbooked.map((r) => r.referredUser.name),
+            clientNames: unbooked.map((r) => r.referredUser.name),
           }),
         });
         nudged++;

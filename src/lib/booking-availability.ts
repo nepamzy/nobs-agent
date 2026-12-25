@@ -1,69 +1,48 @@
-import { prisma } from "@/lib/prisma";
 import type { BookingStatus } from "@prisma/client";
+import { nowInNigeria } from "@/lib/nigeria-time";
+import { prisma } from "@/lib/prisma";
 
 const ONE_HOUR_MS = 60 * 60 * 1000;
+const ONE_DAY_MS = 24 * ONE_HOUR_MS;
 export const MAX_BOOKINGS_PER_DAY = 8;
 
-// A booking still "holds" its slot until it's explicitly rejected or
-// cancelled, PENDING and CONFIRMED both count against the day's cap and
-// against 1-hour conflicts.
+// A booking holds its time until it is turned down or cancelled.
 const ACTIVE_STATUSES: BookingStatus[] = ["PENDING", "CONFIRMED"];
 
-function formatTime(d: Date) {
-  return d.toLocaleTimeString("en-NG", { hour: "numeric", minute: "2-digit" });
+async function callsOn(day: string): Promise<Date[]> {
+  const start = new Date(`${day}T00:00:00Z`);
+  const bookings = await prisma.booking.findMany({
+    where: {
+      scheduledFor: { gte: start, lt: new Date(start.getTime() + ONE_DAY_MS) },
+      status: { in: ACTIVE_STATUSES },
+    },
+    select: { scheduledFor: true },
+  });
+  return bookings.map((b) => b.scheduledFor);
+}
+
+/** The times already booked on a day. Only times: who booked them is nobody else's business. */
+export async function takenTimes(day: string): Promise<{ full: boolean; taken: string[] }> {
+  const calls = await callsOn(day);
+  return {
+    full: calls.length >= MAX_BOOKINGS_PER_DAY,
+    taken: calls.map((c) => c.toISOString().slice(11, 16)),
+  };
 }
 
 export async function checkBookingAvailability(
   scheduledFor: Date
-): Promise<{ ok: true } | { ok: false; error: string }> {
-  const dayStart = new Date(scheduledFor);
-  dayStart.setHours(0, 0, 0, 0);
-  const dayEnd = new Date(dayStart);
-  dayEnd.setDate(dayEnd.getDate() + 1);
-
-  const sameDayBookings = await prisma.booking.findMany({
-    where: {
-      scheduledFor: { gte: dayStart, lt: dayEnd },
-      status: { in: ACTIVE_STATUSES },
-    },
-    select: { id: true, scheduledFor: true, fullName: true, email: true },
-  });
-
-  if (sameDayBookings.length >= MAX_BOOKINGS_PER_DAY) {
-    return {
-      ok: false,
-      error: `This date is fully booked (a maximum of ${MAX_BOOKINGS_PER_DAY} consultations per day). Please choose a different date.`,
-    };
+): Promise<{ ok: true } | { ok: false; error: string; field: "day" | "time" }> {
+  if (scheduledFor <= nowInNigeria()) {
+    return { ok: false, error: "That time has passed. Pick a later one.", field: "day" };
   }
 
-  const conflict = sameDayBookings.find(
-    (b) => Math.abs(new Date(b.scheduledFor).getTime() - scheduledFor.getTime()) < ONE_HOUR_MS
-  );
-
-  if (conflict) {
-    // Prefer showing the conflicting customer's business/organization name
-    // over their personal name, falling back to whatever they gave.
-    let label = conflict.fullName;
-    try {
-      const client = await prisma.client.findFirst({
-        where: { user: { email: conflict.email } },
-        select: { name: true, organization: true },
-      });
-      if (client) label = client.organization || client.name || label;
-    } catch {
-      // fall back to fullName above
-    }
-
-    const slotStart = new Date(conflict.scheduledFor);
-    const slotEnd = new Date(slotStart.getTime() + ONE_HOUR_MS);
-
-    return {
-      ok: false,
-      error: `That time is taken, ${label} has ${formatTime(slotStart)}–${formatTime(
-        slotEnd
-      )}. Please pick another available time, or a different date.`,
-    };
+  const calls = await callsOn(scheduledFor.toISOString().slice(0, 10));
+  if (calls.length >= MAX_BOOKINGS_PER_DAY) {
+    return { ok: false, error: "That day is fully booked. Pick another day.", field: "day" };
   }
-
+  if (calls.some((c) => Math.abs(c.getTime() - scheduledFor.getTime()) < ONE_HOUR_MS)) {
+    return { ok: false, error: "Someone has just booked that time. Pick another one.", field: "time" };
+  }
   return { ok: true };
 }

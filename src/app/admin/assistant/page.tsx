@@ -1,186 +1,142 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+import { ChevronDown, Search } from "lucide-react";
+import { dayAndTime } from "@/lib/dates";
 import { prisma } from "@/lib/prisma";
-import { Search } from "lucide-react";
 
-export const dynamic = "force-dynamic";
+export const metadata: Metadata = { title: "Asked the assistant" };
 
-const PAGE_SIZE = 100;
+const MOST = 100;
+const WEEK = 7 * 24 * 60 * 60 * 1000;
 
-function normalize(q: string) {
-  return q.toLowerCase().replace(/\s+/g, " ").replace(/[?!.]+$/g, "").trim();
+/** The same question, whether it ends with "?" or not. */
+const plain = (question: string) => question.toLowerCase().replace(/\s+/g, " ").replace(/[?!. ]+$/, "").trim();
+
+/** What more than one visitor asked, the most asked first. */
+function askedOften(questions: { question: string }[]) {
+  const seen = new Map<string, { question: string; times: number }>();
+  for (const { question } of questions) {
+    const one = seen.get(plain(question));
+    if (one) one.times += 1;
+    else seen.set(plain(question), { question: question.trim(), times: 1 });
+  }
+  return [...seen.values()]
+    .filter((one) => one.times > 1)
+    .sort((a, b) => b.times - a.times)
+    .slice(0, 8);
 }
 
-type SearchParams = Promise<{ q?: string; show?: string }>;
+export default async function AskedPage({ searchParams }: { searchParams: Promise<{ q?: string; show?: string }> }) {
+  const { q = "", show } = await searchParams;
+  const words = q.trim();
+  const open = show === "unanswered";
+  const now = new Date();
 
-export default async function AdminAssistantPage({ searchParams }: { searchParams: SearchParams }) {
-  const { q = "", show = "all" } = await searchParams;
-  const query = q.trim();
-  const onlyUnanswered = show === "unanswered";
+  const [total, week, unanswered, recent, rows] = await Promise.all([
+    prisma.assistantQuestion.count(),
+    prisma.assistantQuestion.count({ where: { createdAt: { gt: new Date(now.getTime() - WEEK) } } }),
+    prisma.assistantQuestion.count({ where: { answered: false } }),
+    prisma.assistantQuestion.findMany({ orderBy: { createdAt: "desc" }, take: 1000, select: { question: true } }),
+    prisma.assistantQuestion.findMany({
+      where: {
+        ...(open ? { answered: false } : {}),
+        ...(words ? { question: { contains: words, mode: "insensitive" } } : {}),
+      },
+      orderBy: { createdAt: "desc" },
+      take: MOST,
+    }),
+  ]);
+  const often = askedOften(recent);
 
-  let total = 0;
-  let lastWeek = 0;
-  let unanswered = 0;
-  let rows: Awaited<ReturnType<typeof prisma.assistantQuestion.findMany>> = [];
-  let recent: { question: string }[] = [];
-  let connected = true;
-
-  try {
-    const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-    [total, lastWeek, unanswered, rows, recent] = await Promise.all([
-      prisma.assistantQuestion.count(),
-      prisma.assistantQuestion.count({ where: { createdAt: { gt: weekAgo } } }),
-      prisma.assistantQuestion.count({ where: { answered: false } }),
-      prisma.assistantQuestion.findMany({
-        where: {
-          ...(onlyUnanswered ? { answered: false } : {}),
-          ...(query ? { question: { contains: query, mode: "insensitive" as const } } : {}),
-        },
-        orderBy: { createdAt: "desc" },
-        take: PAGE_SIZE,
-      }),
-      prisma.assistantQuestion.findMany({
-        orderBy: { createdAt: "desc" },
-        take: 1000,
-        select: { question: true },
-      }),
-    ]);
-  } catch {
-    connected = false;
-  }
-
-  const counts = new Map<string, { text: string; count: number }>();
-  for (const { question } of recent) {
-    const key = normalize(question);
-    if (!key) continue;
-    const entry = counts.get(key);
-    if (entry) entry.count += 1;
-    else counts.set(key, { text: question.trim(), count: 1 });
-  }
-  const repeated = [...counts.values()]
-    .filter((e) => e.count > 1)
-    .sort((a, b) => b.count - a.count)
-    .slice(0, 8);
-
-  const tab = (value: string, label: string) => {
-    const params = new URLSearchParams();
-    if (query) params.set("q", query);
-    if (value !== "all") params.set("show", value);
-    const href = `/admin/assistant${params.toString() ? `?${params}` : ""}`;
-    const active = show === value || (value === "all" && show !== "unanswered");
+  const tab = (label: string, unansweredOnly: boolean) => {
+    const query = new URLSearchParams({ ...(words ? { q: words } : {}), ...(unansweredOnly ? { show: "unanswered" } : {}) });
     return (
-      <Link
-        href={href}
-        className={`rounded-full border px-3 py-1.5 text-xs transition ${
-          active
-            ? "border-[var(--color-brass)] bg-[var(--color-brass)]/10 text-[var(--color-brass)]"
-            : "border-[var(--color-line)] text-[var(--color-slate)] hover:border-[var(--color-brass)]"
-        }`}
-      >
+      <Link href={`/admin/assistant?${query}`} aria-current={open === unansweredOnly ? "true" : undefined} className="chip">
         {label}
       </Link>
     );
   };
 
   return (
-    <div>
-      <h1 className="font-[family-name:var(--font-display)] text-2xl font-medium">Assistant Questions</h1>
-      <p className="mt-2 max-w-2xl text-sm text-[var(--color-slate)]">
-        What visitors actually ask the chat assistant on the website, newest first. Only the question and the
-        reply are saved, never a name, email or IP address. &quot;Couldn&apos;t answer&quot; marks times it
-        fell back to its apology message, which is a good hint of what to add to its answers.
-      </p>
+    <div className="grid max-w-3xl gap-6">
+      <div>
+        <h1 className="display-md">Asked the assistant</h1>
+        <p className="mt-1 max-w-[62ch] text-muted">
+          What visitors ask the chat on the website. We keep the question and the answer, never who asked.
+          {total > 0 && ` ${total} so far, ${week} in the last seven days.`}
+        </p>
+      </div>
 
-      {!connected && (
-        <div className="glass mt-6 rounded-xl p-4 text-sm text-[var(--color-slate)]">
-          Not connected to the database yet, so questions can&apos;t be shown.
-        </div>
-      )}
+      {total === 0 ? (
+        <p className="glass rounded-2xl p-6 text-muted">Nobody has asked anything yet.</p>
+      ) : (
+        <>
+          {often.length > 0 && (
+            <section className="glass rounded-2xl p-5 sm:p-6">
+              <h2 className="text-xl font-bold">Asked more than once</h2>
+              <p className="text-muted">Good things to write a blog post about.</p>
+              <ul className="mt-3 divide-y divide-line">
+                {often.map((one) => (
+                  <li key={one.question} className="flex items-baseline justify-between gap-5 py-2.5">
+                    <span>{one.question}</span>
+                    <span className="shrink-0 font-semibold">{one.times} times</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
-      <div className="mt-6 grid gap-4 sm:grid-cols-3">
-        {[
-          ["Total questions", total],
-          ["Last 7 days", lastWeek],
-          ["Couldn't answer", unanswered],
-        ].map(([label, value]) => (
-          <div key={label as string} className="glass rounded-xl p-5">
-            <p className="font-[family-name:var(--font-mono)] text-3xl font-medium text-[var(--color-brass)]">{value}</p>
-            <p className="mt-1 text-sm text-[var(--color-slate)]">{label}</p>
+          <div className="grid gap-4">
+            <div className="flex flex-wrap gap-2">
+              {tab("All questions", false)}
+              {tab(`It had no answer (${unanswered})`, true)}
+            </div>
+            <form className="relative max-w-xl">
+              <Search size={20} aria-hidden="true" className="absolute start-4 top-1/2 -translate-y-1/2 text-muted" />
+              {open && <input type="hidden" name="show" value="unanswered" />}
+              <input
+                type="search"
+                name="q"
+                defaultValue={words}
+                placeholder="A word from the question"
+                aria-label="Search the questions"
+                className="input ps-12"
+              />
+            </form>
+
+            {rows.length === 0 ? (
+              <p className="text-muted">{words ? "No question has that word." : "It had an answer for everything."}</p>
+            ) : (
+              <ul className="glass divide-y divide-line rounded-2xl">
+                {rows.map((row) => (
+                  <li key={row.id}>
+                    <details className="group">
+                      <summary className="flex cursor-pointer list-none items-center gap-4 px-5 py-4 sm:px-6">
+                        <span className="min-w-0 flex-1">
+                          <span className="block font-bold break-words">{row.question}</span>
+                          <span className="block text-muted">
+                            {dayAndTime(row.createdAt)}
+                            {!row.answered && <span className="font-semibold text-bad">, no answer</span>}
+                          </span>
+                        </span>
+                        <ChevronDown
+                          size={22}
+                          aria-hidden="true"
+                          className="shrink-0 text-muted transition-transform group-open:rotate-180"
+                        />
+                      </summary>
+                      <p className="max-w-[70ch] px-5 pb-5 break-words whitespace-pre-wrap text-muted sm:px-6">
+                        {row.answer ?? (row.answered ? "The answer was not kept." : "The assistant could not answer.")}
+                      </p>
+                    </details>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {rows.length === MOST && <p className="text-muted">The newest {MOST}. Search to find older ones.</p>}
           </div>
-        ))}
-      </div>
-
-      {repeated.length > 0 && (
-        <div className="glass mt-6 rounded-xl p-5">
-          <p className="text-sm font-medium">Asked more than once</p>
-          <ul className="mt-3 space-y-2 text-sm text-[var(--color-slate)]">
-            {repeated.map((r) => (
-              <li key={r.text} className="flex items-start justify-between gap-4">
-                <span>{r.text}</span>
-                <span className="shrink-0 rounded-full border border-[var(--color-line)] px-2 py-0.5 text-xs">
-                  {r.count}×
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
+        </>
       )}
-
-      <form method="get" className="mt-6 flex flex-wrap items-center gap-3">
-        <div className="relative min-w-[220px] flex-1">
-          <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--color-slate)]" />
-          <input
-            name="q"
-            defaultValue={query}
-            placeholder="Search questions..."
-            className="w-full rounded-lg border border-white/10 bg-white/5 py-2 pl-9 pr-3 text-sm outline-none transition focus:border-[var(--color-brass)]"
-          />
-        </div>
-        {onlyUnanswered && <input type="hidden" name="show" value="unanswered" />}
-        <button
-          type="submit"
-          className="rounded-full bg-[var(--color-brass)] px-4 py-2 text-sm font-medium text-[var(--color-ink)] transition hover:opacity-90"
-        >
-          Search
-        </button>
-        <div className="flex gap-2">
-          {tab("all", "All")}
-          {tab("unanswered", "Couldn't answer")}
-        </div>
-      </form>
-
-      <div className="mt-6 space-y-3">
-        {connected && rows.length === 0 && (
-          <p className="text-sm text-[var(--color-slate)]">
-            {total === 0
-              ? "No questions yet. They will appear here as visitors use the chat assistant."
-              : "No questions match that."}
-          </p>
-        )}
-        {rows.map((r) => (
-          <details key={r.id} className="glass rounded-xl p-5">
-            <summary className="cursor-pointer list-none">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <p className="max-w-3xl text-sm font-medium">{r.question}</p>
-                <div className="flex shrink-0 items-center gap-2 text-xs text-[var(--color-slate)]">
-                  {!r.answered && (
-                    <span className="rounded-full border border-red-400/40 px-2 py-0.5 text-red-300">
-                      Couldn&apos;t answer
-                    </span>
-                  )}
-                  {r.turn > 1 && <span>follow-up #{r.turn}</span>}
-                  <span>{new Date(r.createdAt).toLocaleString()}</span>
-                </div>
-              </div>
-            </summary>
-            <p className="mt-4 whitespace-pre-wrap border-t border-[var(--color-line)] pt-4 text-sm text-[var(--color-slate)]">
-              {r.answer ?? (r.answered ? "No reply was saved." : "The assistant could not answer this one.")}
-            </p>
-          </details>
-        ))}
-        {rows.length === PAGE_SIZE && (
-          <p className="text-xs text-[var(--color-slate)]">Showing the newest {PAGE_SIZE}. Use search to narrow down.</p>
-        )}
-      </div>
     </div>
   );
 }

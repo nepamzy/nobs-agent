@@ -13,11 +13,6 @@ export const pricingZh: Record<string, string> = {
   "Ongoing Care": "持续维护",
   "What keeps a platform healthy after launch. Recurring, not one-time.": "让平台上线后保持良好状态。按周期提供，而非一次性服务。",
 
-  // ---- Tiers ----
-  "Starter": "入门",
-  "Growth": "成长",
-  "Institutional": "机构",
-
   // ---- Packages & bullets ----
   "School Portals": "学校门户",
   "Admissions and enrollment workflow": "招生与注册流程",
@@ -189,28 +184,8 @@ export const pricingZh: Record<string, string> = {
   "Ongoing upkeep available on a monthly arrangement after launch": "上线后可按月提供持续维护",
 
   // ---- Page copy ----
-  "Pricing": "价格",
-  "Scoped by category, not guesswork": "按类别明确范围，不靠猜测",
-  "Every category below has a clear, fixed scope — the exact price is set on your consultation call.": "以下每个类别都有清晰、固定的服务范围，具体价格在咨询通话中确定。",
-  "Pricing is tailored, not listed.": "价格按需定制，不做统一标价。",
-  "NOBS AGENT is a newly launched studio, and every project is scoped and quoted individually so you get a real number for your actual work, not a generic card price. Book a free consultation, walk through what you need, and leave with the exact figure.": "NOBS AGENT 是一家新成立的工作室，每个项目都单独确定范围并报价，让你得到针对实际工作的真实价格，而不是笼统的标价。预约免费咨询，说明你的需求，就能拿到准确的报价。",
-  "Tailored pricing — book a free consultation for the exact number.": "定制价格——预约免费咨询，获取准确报价。",
-  "Start this": "开始",
   "AI Automation": "AI 自动化",
-  "New": "新",
-  "Custom-built AI, shaped around what you actually need it to do: answering customers, helping your staff, or carrying out tasks in your systems with your approval. Every build is scoped to the client, so there's no price here. Book a consultation and we'll quote the specific work.": "根据你的实际需求定制 AI：回答顾客问题、协助员工，或在你批准后于系统中执行任务。每个项目都与客户一起确定范围，因此这里不标价格。预约咨询，我们会为具体工作报价。",
-  "Get a custom quote": "获取定制报价",
-  "Need something that spans more than one category?": "需要跨越多个类别的服务？",
-  "A hotel that also wants a full brand identity, a school that wants a portal and a public site redesign, that's normal, not an edge case. Book a consultation and describe the whole scope, pricing for combined work is handled directly rather than by stacking category prices.": "酒店同时想要完整的品牌形象，学校既要门户又要官网改版——这很常见，并非特殊情况。预约咨询并说明完整需求，组合项目会直接报价，而不是把各类别价格简单相加。",
-  "Every service, broken down": "每项服务详解",
-  "Best for": "适合",
-  "Typical timeline": "通常周期",
   "What you get": "包含内容",
-  "Example projects": "项目案例",
-  "Typically 2–3 weeks for a standard build, longer for larger scope": "标准项目通常需要 2–3 周，范围更大则时间更长",
-  "Typically 2–3 weeks as a baseline, scoped up for custom systems": "通常以 2–3 周为基础，定制系统视范围延长",
-  "Ongoing, starts once your platform is live, no fixed end date": "持续进行，平台上线后开始，没有固定结束日期",
-  "Discounts for Nigerians are much more.": "尼日利亚客户可享受更大的折扣。",
 
   // ---- Built-in AI features & Packages rename ----
   "An AI assistant that answers students' and parents' common questions": "AI 助手解答学生和家长的常见问题",
@@ -314,7 +289,4 @@ export const pricingZh: Record<string, string> = {
   "Variations of your social media visuals": "社交媒体视觉素材的多个版本",
   "A human designer approves every final identity decision": "每项最终品牌形象决定都由人类设计师批准",
   "Packages": "套餐",
-  "AI built into every package": "每个套餐都内置 AI",
-  "AI handles the routine work automatically. Your team stays in control and steps in whenever judgment, approval, a sensitive matter or a personal response is needed.": "AI 自动处理日常工作。你的团队始终掌控全局，需要判断、审批、处理敏感事务或亲自回复时随时介入。",
-  "See all packages": "查看全部套餐",
 };

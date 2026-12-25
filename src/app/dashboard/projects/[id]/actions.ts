@@ -3,8 +3,13 @@
 import { notifyFlowmint } from "@/lib/flowmint";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { auth } from "@/auth";
+import { siteBase } from "@/lib/email-layout";
 import { prisma } from "@/lib/prisma";
+import { notifyAdminsPush } from "@/lib/push";
+import { notifyStudio } from "@/lib/studio-email";
+import { quarterOfAnHourAgo, tellClient } from "@/lib/tell-client";
 
 const commentSchema = z.object({
   projectId: z.string().min(1),
@@ -23,18 +28,46 @@ export async function postProjectComment(formData: FormData) {
 
   const { projectId, body } = parsed.data;
 
-  // Ownership check: a client can only post to a project that's actually
-  // theirs, or an admin can post to any project.
-  if (session.user.role === "CLIENT") {
-    const project = await prisma.project.findUnique({ where: { id: projectId } });
-    if (!project || project.clientUserId !== session.user.id) {
-      throw new Error("Not authorized.");
-    }
-  }
-
-  await prisma.message.create({
-    data: { senderId: session.user.id, projectId, body },
+  // Clients write on their own projects, the team on every project.
+  const isStaff = session.user.role === "ADMIN" || session.user.role === "STAFF";
+  const project = await prisma.project.findUnique({
+    where: { id: projectId },
+    select: { title: true, clientUserId: true },
   });
+  if (!project || (!isStaff && project.clientUserId !== session.user.id)) throw new Error("Not authorized.");
+
+  const { user } = session;
+  const alreadyTold = await prisma.message.count({
+    where: { senderId: user.id, projectId, readAt: null, createdAt: { gt: quarterOfAnHourAgo() } },
+  });
+  await prisma.message.create({
+    data: { senderId: user.id, projectId, body },
+  });
+
+  // The other side hears about it, so nobody has to keep looking.
+  if (!isStaff) {
+    const page = `/admin/portfolio/${projectId}/edit#messages`;
+    const subject = `${user.name ?? "A client"} wrote about ${project.title}`;
+    after(async () => {
+      await notifyAdminsPush({ title: subject, body: body.slice(0, 120), url: page });
+      if (alreadyTold > 0) return;
+      await notifyStudio({
+        subject,
+        message: body,
+        rows: [["Project", project.title]],
+        link: { href: `${siteBase()}${page}`, label: "Open the project" },
+        replyTo: user.email ?? undefined,
+      });
+    });
+  } else if (project.clientUserId) {
+    await tellClient(project.clientUserId, {
+      title: `New message about ${project.title}`,
+      subject: `NOBS AGENT wrote about ${project.title}`,
+      text: body,
+      link: `/dashboard/projects/${projectId}`,
+      button: "Read and answer",
+    });
+  }
   notifyFlowmint("project_message_sent", {
     projectId,
     from: session.user.name ?? session.user.email ?? "unknown",
@@ -65,16 +98,31 @@ export async function uploadClientFile(formData: FormData) {
 
   const { projectId, url, fileName } = parsed.data;
 
-  // Same ownership check as comments, a client can only attach files to
-  // their own project.
+  const isStaff = session.user.role === "ADMIN" || session.user.role === "STAFF";
   const project = await prisma.project.findUnique({ where: { id: projectId } });
-  if (!project || (session.user.role === "CLIENT" && project.clientUserId !== session.user.id)) {
-    throw new Error("Not authorized.");
-  }
+  if (!project || (!isStaff && project.clientUserId !== session.user.id)) throw new Error("Not authorized.");
 
-  await prisma.projectFile.create({
-    data: { projectId, url, fileName, uploadedByRole: session.user.role },
+  const { user } = session;
+  const alreadyTold = await prisma.projectFile.count({
+    where: { projectId, uploadedByRole: user.role, createdAt: { gt: quarterOfAnHourAgo() } },
   });
+  await prisma.projectFile.create({
+    data: { projectId, url, fileName, uploadedByRole: user.role },
+  });
+
+  if (!isStaff && alreadyTold === 0) {
+    after(() =>
+      notifyStudio({
+        subject: `${user.name ?? "A client"} added a file to ${project.title}`,
+        rows: [
+          ["Project", project.title],
+          ["File", fileName],
+        ],
+        link: { href: `${siteBase()}/admin/portfolio/${projectId}/edit`, label: "Open the project" },
+        replyTo: user.email ?? undefined,
+      }),
+    );
+  }
 
   revalidatePath(`/dashboard/projects/${projectId}`);
   revalidatePath(`/admin/portfolio/${projectId}/edit`);

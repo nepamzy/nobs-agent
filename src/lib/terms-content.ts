@@ -18,7 +18,7 @@ export type TermsSection = {
 export const TERMS_VERSION_DATE = "10 September 2026";
 
 export const TERMS_INTRO = [
-  'These Terms and Conditions ("Terms") govern every project booked with NOBS AGENT ("the Studio", "we", "us") through nobs-agent.site.',
+  'These Terms and Conditions ("Terms") govern every project booked with NOBS AGENT ("the Studio", "we", "us") through the NOBS AGENT website.',
   'By ticking "I agree" and confirming a booking, the person or business booking ("the Client", "you") accepts these Terms in full, and they become a binding agreement between the Client and NOBS AGENT for that booking.',
 ];
 
@@ -62,7 +62,7 @@ export const TERMS_SECTIONS: TermsSection[] = [
     number: "6",
     title: "Intellectual Property Ownership",
     paragraphs: [
-      "Full ownership of the source code and deliverables built specifically for you transfers to you only upon receipt of the final payment in full. Before that, all work product remains the property of NOBS AGENT. We retain the right to reuse general-purpose code, components, and know-how that are not specific to your confidential business information. You may optionally display a small “Built by NOBS AGENT” credit linked to nobs-agent.site in your site’s footer — this is never mandatory and may be removed at any time.",
+      "Full ownership of the source code and deliverables built specifically for you transfers to you only upon receipt of the final payment in full. Before that, all work product remains the property of NOBS AGENT. We retain the right to reuse general-purpose code, components, and know-how that are not specific to your confidential business information. You may optionally display a small “Built by NOBS AGENT” credit linked to our website in your site’s footer — this is never mandatory and may be removed at any time.",
     ],
   },
   {
@@ -139,7 +139,7 @@ export const TERMS_SECTIONS: TermsSection[] = [
     number: "17",
     title: "Acceptance",
     paragraphs: [
-      "By ticking “I agree to the Terms and Conditions” and confirming your booking on nobs-agent.site, you confirm you have read and accept these Terms in full for that booking. A booking cannot be submitted without this acceptance, and your acceptance — together with its date and time — is recorded against your booking.",
+      "By ticking “I agree to the Terms and Conditions” and confirming your booking on our website, you confirm you have read and accept these Terms in full for that booking. A booking cannot be submitted without this acceptance, and your acceptance — together with its date and time — is recorded against your booking.",
     ],
   },
 ];

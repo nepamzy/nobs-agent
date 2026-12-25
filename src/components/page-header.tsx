@@ -1,60 +1,42 @@
-"use client";
-
-import { motion } from "framer-motion";
+import type { ReactNode } from "react";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 
+const tones = {
+  plain: "border-b border-line",
+  blaze: "on-blaze",
+  brand: "on-brand",
+  lilac: "on-lilac",
+};
+
+/** The top of every inner page: what it is, in the reader's words. */
 export function PageHeader({
-  eyebrow,
   title,
-  description,
+  lead,
+  tone = "plain",
+  crumbs,
+  children,
 }: {
-  eyebrow: string;
-  title: string;
-  description?: string;
+  title: ReactNode;
+  lead?: ReactNode;
+  tone?: keyof typeof tones;
+  /** Only for pages below another page: a project, a post, a role. */
+  crumbs?: { label: string; href?: string }[];
+  children?: ReactNode;
 }) {
+  // A project, a post or a role brings its own title, which may be in English.
+  const own = typeof title === "string" ? "auto" : undefined;
   return (
-    <div className="relative overflow-hidden">
-      <div className="blueprint-grid pointer-events-none absolute inset-0 opacity-25" />
-      <div
-        className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-72 opacity-70 blur-3xl"
-        style={{
-          background:
-            "radial-gradient(ellipse 60% 100% at 50% 0%, rgba(228,179,67,0.12), rgba(62,214,196,0.06) 55%, transparent 75%)",
-        }}
-      />
-
-      <div className="relative mx-auto max-w-3xl px-6 pt-24 pb-4 text-center">
-        <Breadcrumbs items={[{ label: "Home", href: "/" }, { label: eyebrow }]} className="justify-center" />
-
-        <motion.p
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5 }}
-          className="mb-3 font-[family-name:var(--font-mono)] text-xs uppercase tracking-wider text-[var(--color-brass)]"
-        >
-          {eyebrow}
-        </motion.p>
-
-        <motion.h1
-          initial={{ opacity: 0, y: 14 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.55, delay: 0.08 }}
-          className="font-[family-name:var(--font-display)] text-4xl font-medium tracking-tight sm:text-5xl"
-        >
-          {title}
-        </motion.h1>
-
-        {description && (
-          <motion.p
-            initial={{ opacity: 0, y: 14 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.55, delay: 0.16 }}
-            className="mt-4 text-[var(--color-slate)]"
-          >
-            {description}
-          </motion.p>
+    <header className={tones[tone]}>
+      <div className="wrap pt-[clamp(2.25rem,1.25rem+3.5vw,4.5rem)] pb-[clamp(2.5rem,1.5rem+3.5vw,4.75rem)]">
+        {crumbs && <Breadcrumbs items={crumbs} />}
+        <h1 dir={own} className="display-lg max-w-[24ch]">{title}</h1>
+        {lead && (
+          <p dir={own} className="lead mt-5 max-w-[60ch]">
+            {lead}
+          </p>
         )}
+        {children && <div className="mt-8">{children}</div>}
       </div>
-    </div>
+    </header>
   );
 }

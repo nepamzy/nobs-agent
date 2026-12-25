@@ -1,21 +1,21 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { BlogPostForm } from "@/components/admin/blog-post-form";
-import { createPost } from "../actions";
+
+export const metadata: Metadata = { title: "Write a post" };
 
 export default function NewPostPage() {
   return (
-    <div>
-      <Link
-        href="/admin/blog"
-        className="inline-flex items-center gap-1.5 text-sm text-[var(--color-slate)] hover:text-[var(--color-brass)]"
-      >
-        <ArrowLeft size={15} /> Back to blog
-      </Link>
-      <h1 className="mt-4 mb-6 font-[family-name:var(--font-display)] text-2xl font-medium">
-        New post
-      </h1>
-      <BlogPostForm action={createPost} />
+    <div className="grid max-w-3xl gap-5">
+      <div>
+        <Link href="/admin/blog" className="link inline-flex min-h-11 items-center gap-2">
+          <ArrowLeft size={18} aria-hidden="true" />
+          All posts
+        </Link>
+        <h1 className="display-md">Write a post</h1>
+      </div>
+      <BlogPostForm />
     </div>
   );
 }

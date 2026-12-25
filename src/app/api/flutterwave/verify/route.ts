@@ -1,13 +1,10 @@
-import { notifyFlowmint } from "@/lib/flowmint";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { afterPayment } from "@/lib/after-payment";
 import { prisma } from "@/lib/prisma";
-import { sendBrevoEmail } from "@/lib/brevo";
+import { isUniqueConstraintError } from "@/lib/prisma-errors";
 import { rateLimit } from "@/lib/rate-limit";
-import { buildReceiptHtml } from "@/lib/receipt";
-import { prepareReceiptDelivery } from "@/lib/payment-receipt";
 import { recordReferralCommissionIfApplicable, type CommissionEmailData } from "@/lib/referral-commission";
-import { buildCommissionEarnedHtml, buildOverrideCommissionEarnedHtml } from "@/lib/partner-email";
 import { getExchangeRates, convertAmount } from "@/lib/exchange-rates";
 import { toMinorUnits } from "@/lib/booking-currencies";
 
@@ -132,7 +129,7 @@ export async function POST(req: NextRequest) {
       paidAmountKoboForCommission = Math.round(ngnMajor * 100);
     }
 
-    let commissionEmails: CommissionEmailData[] = [];
+    let commissions: CommissionEmailData[] = [];
     await prisma.$transaction(async (tx) => {
       const payment = await tx.bookingPayment.create({
         data: { bookingId: booking.id, amount: paidAmount, provider: "flutterwave", reference: transactionId },
@@ -145,78 +142,28 @@ export async function POST(req: NextRequest) {
           depositPaidAt: booking.depositPaidAt ?? new Date(),
         },
       });
-      commissionEmails = await recordReferralCommissionIfApplicable(tx, {
+      commissions = await recordReferralCommissionIfApplicable(tx, {
         bookingUserId: booking.userId,
         bookingPaymentId: payment.id,
         paidAmountKobo: paidAmountKoboForCommission,
       });
     }, { timeout: 15000 });
-    notifyFlowmint("payment_received", {
-      bookingId: booking.id,
-      client: booking.fullName,
-      email: booking.email,
-      service: booking.serviceInterest,
+
+    afterPayment({
+      booking,
       provider: "flutterwave",
       reference: transactionId,
-      amountPaid: paidAmount,
+      amount: paidAmount,
       totalPaid: newTotalPaid,
-      agreedAmount: totalAgreed,
+      agreed: totalAgreed,
       currency: booking.currency,
+      commissions,
     });
-    // See the matching comment in src/app/api/paystack/verify/route.ts —
-    // same reasoning, same fix.
-
-    if (process.env.BREVO_API_KEY) {
-      const delivery = await prepareReceiptDelivery(transactionId);
-      const receiptHtml = buildReceiptHtml({
-        clientName: booking.fullName,
-        serviceInterest: booking.serviceInterest,
-        reference: transactionId,
-        paidThisTransaction: paidAmount,
-        totalPaid: newTotalPaid,
-        agreedAmount: totalAgreed,
-        paidAt: new Date(),
-        currency: booking.currency,
-        receiptCode: delivery?.code,
-        receiptUrl: delivery?.url,
-        qrUrl: delivery?.qrUrl,
-      });
-      const attachment = delivery?.attachment;
-
-      await Promise.all([
-        sendBrevoEmail({
-          to: [{ email: booking.email, name: booking.fullName }],
-          subject: newTotalPaid >= totalAgreed ? "Paid in full, thank you" : "Payment received",
-          htmlContent: receiptHtml,
-          attachment,
-        }),
-        sendBrevoEmail({
-          to: [{ email: process.env.STUDIO_NOTIFICATION_EMAIL || "hello@nobsagent.com" }],
-          subject: `Payment received: ${booking.fullName}`,
-          htmlContent: receiptHtml,
-          attachment,
-        }),
-      ]);
-
-      for (const data of commissionEmails) {
-        const send =
-          data.kind === "base"
-            ? sendBrevoEmail({
-                to: [{ email: data.partnerEmail, name: data.partnerName }],
-                subject: "You earned a referral commission",
-                htmlContent: buildCommissionEarnedHtml(data),
-              })
-            : sendBrevoEmail({
-                to: [{ email: data.partnerEmail, name: data.partnerName }],
-                subject: "You earned an override commission",
-                htmlContent: buildOverrideCommissionEarnedHtml(data),
-              });
-        send.catch((err) => console.error("[flutterwave/verify] commission email failed", err));
-      }
-    }
 
     return NextResponse.json({ ok: true, totalPaid: newTotalPaid, agreedAmount: totalAgreed });
   } catch (err) {
+    // The page asked twice at the same moment and the other one saved it.
+    if (isUniqueConstraintError(err)) return NextResponse.json({ ok: true, alreadyPaid: true });
     console.error("[flutterwave/verify] failed", err);
     return NextResponse.json(
       { ok: false, error: "Something went wrong verifying payment." },

@@ -1,11 +1,7 @@
-import { notifyFlowmint } from "@/lib/flowmint";
+import { afterPayment } from "@/lib/after-payment";
 import { prisma } from "@/lib/prisma";
-import { sendBrevoEmail } from "@/lib/brevo";
-import { buildReceiptHtml } from "@/lib/receipt";
-import { prepareReceiptDelivery } from "@/lib/payment-receipt";
-import { recordReferralCommissionIfApplicable, type CommissionEmailData } from "@/lib/referral-commission";
-import { buildCommissionEarnedHtml, buildOverrideCommissionEarnedHtml } from "@/lib/partner-email";
 import { isUniqueConstraintError } from "@/lib/prisma-errors";
+import { recordReferralCommissionIfApplicable, type CommissionEmailData } from "@/lib/referral-commission";
 
 // Records one Paystack payment against a booking. Shared by the two ways a
 // payment can reach us:
@@ -81,7 +77,9 @@ export async function recordPaystackPayment({
 
   const newTotalPaid = booking.amountPaid + paidAmount;
 
-  let commissionEmails: CommissionEmailData[] = [];
+  // Fifteen seconds instead of Prisma's usual five: Paystack has the client's
+  // money by now, so a slow database must not end in nothing being recorded.
+  let commissions: CommissionEmailData[] = [];
   try {
     await prisma.$transaction(async (tx) => {
       const payment = await tx.bookingPayment.create({
@@ -96,7 +94,7 @@ export async function recordPaystackPayment({
           paystackReference: booking.paystackReference ?? reference,
         },
       });
-      commissionEmails = await recordReferralCommissionIfApplicable(tx, {
+      commissions = await recordReferralCommissionIfApplicable(tx, {
         bookingUserId: booking.userId,
         bookingPaymentId: payment.id,
         paidAmountKobo: paidAmount,
@@ -111,82 +109,17 @@ export async function recordPaystackPayment({
     }
     throw err;
   }
-  notifyFlowmint("payment_received", {
-    bookingId: booking.id,
-    client: booking.fullName,
-    email: booking.email,
-    service: booking.serviceInterest,
+
+  afterPayment({
+    booking,
     provider: "paystack",
     reference,
-    amountPaid: paidAmount,
+    amount: paidAmount,
     totalPaid: newTotalPaid,
-    agreedAmount: booking.agreedAmount,
+    agreed: booking.agreedAmount,
     currency: "NGN",
-    amountUnit: "kobo",
+    commissions,
   });
-
-  // Prisma's default interactive-transaction timeout is 5s — this
-  // transaction now does meaningfully more work than when it was first
-  // written (referral lookup, tier locking, commission + notification
-  // rows), and hit that default under real network latency to the
-  // database during testing. A timed-out commit here after Paystack has
-  // already charged the client would be a real, dangerous split: money
-  // taken, nothing recorded. 15s gives real headroom without masking a
-  // genuinely broken query if one ever creeps in.
-
-  if (process.env.BREVO_API_KEY) {
-    const delivery = await prepareReceiptDelivery(reference);
-    const receiptHtml = buildReceiptHtml({
-      clientName: booking.fullName,
-      serviceInterest: booking.serviceInterest,
-      reference,
-      paidThisTransaction: paidAmount,
-      totalPaid: newTotalPaid,
-      agreedAmount: booking.agreedAmount,
-      paidAt: new Date(),
-      receiptCode: delivery?.code,
-      receiptUrl: delivery?.url,
-      qrUrl: delivery?.qrUrl,
-    });
-    const attachment = delivery?.attachment;
-
-    await Promise.all([
-      sendBrevoEmail({
-        to: [{ email: booking.email, name: booking.fullName }],
-        subject: newTotalPaid >= booking.agreedAmount ? "Paid in full, thank you" : "Payment received",
-        htmlContent: receiptHtml,
-        attachment,
-      }),
-      sendBrevoEmail({
-        to: [{ email: process.env.STUDIO_NOTIFICATION_EMAIL || "hello@nobsagent.com" }],
-        subject: `Payment received: ${booking.fullName}`,
-        htmlContent: receiptHtml,
-        attachment,
-      }),
-    ]);
-
-    // A partner-email hiccup shouldn't turn an already-successful payment
-    // into an error response, unlike the client/admin receipt emails
-    // above which are load-bearing enough to let fail loudly. Zero, one,
-    // or two of these — the referral's own partner and, separately,
-    // their recruiter (the override) — whichever have no subaccount to
-    // wait on (see recordReferralCommissionIfApplicable).
-    for (const data of commissionEmails) {
-      const send =
-        data.kind === "base"
-          ? sendBrevoEmail({
-              to: [{ email: data.partnerEmail, name: data.partnerName }],
-              subject: "You earned a referral commission",
-              htmlContent: buildCommissionEarnedHtml(data),
-            })
-          : sendBrevoEmail({
-              to: [{ email: data.partnerEmail, name: data.partnerName }],
-              subject: "You earned an override commission",
-              htmlContent: buildOverrideCommissionEarnedHtml(data),
-            });
-      send.catch((err) => console.error("[paystack] commission email failed", err));
-    }
-  }
 
   return { ok: true, alreadyPaid: false, totalPaid: newTotalPaid, agreedAmount: booking.agreedAmount };
 }

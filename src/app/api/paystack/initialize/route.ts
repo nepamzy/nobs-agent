@@ -24,13 +24,13 @@ export async function POST(req: NextRequest) {
   const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
   const { success: withinLimit } = rateLimit(`paystack-initialize:${ip}`, 10, 60_000);
   if (!withinLimit) {
-    return NextResponse.json({ ok: false, error: "Too many requests." }, { status: 429 });
+    return NextResponse.json({ ok: false, error: "Too many tries. Wait a minute, then try again." }, { status: 429 });
   }
 
   const secretKey = process.env.PAYSTACK_SECRET_KEY;
   if (!secretKey) {
     return NextResponse.json(
-      { ok: false, error: "Payments aren't configured on the server yet." },
+      { ok: false, error: "Paying on the website is not open right now. Message us on WhatsApp." },
       { status: 500 }
     );
   }
@@ -39,19 +39,19 @@ export async function POST(req: NextRequest) {
   try {
     body = await req.json();
   } catch {
-    return NextResponse.json({ ok: false, error: "Invalid request." }, { status: 400 });
+    return NextResponse.json({ ok: false, error: "The payment page did not open. Try again." }, { status: 400 });
   }
 
   const parsed = initializeSchema.safeParse(body);
   if (!parsed.success) {
-    return NextResponse.json({ ok: false, error: "Invalid request." }, { status: 400 });
+    return NextResponse.json({ ok: false, error: "The payment page did not open. Try again." }, { status: 400 });
   }
   const { bookingId, amountKobo } = parsed.data;
 
   try {
     const booking = await prisma.booking.findUnique({ where: { id: bookingId } });
     if (!booking || !booking.agreedAmount || !booking.depositAmount) {
-      return NextResponse.json({ ok: false, error: "Booking not found." }, { status: 404 });
+      return NextResponse.json({ ok: false, error: "We can’t find this project. Message us on WhatsApp." }, { status: 404 });
     }
 
     // Paystack only ever settles NGN (the `currency: "NGN"` below is
@@ -62,14 +62,14 @@ export async function POST(req: NextRequest) {
     // case that UI gating is ever bypassed.
     if (booking.currency !== "NGN") {
       return NextResponse.json(
-        { ok: false, error: "This booking pays in a different currency, use Flutterwave instead." },
+        { ok: false, error: "This project is paid in another currency. Open this page again." },
         { status: 400 }
       );
     }
 
     const remaining = booking.agreedAmount - booking.amountPaid;
     if (remaining <= 0) {
-      return NextResponse.json({ ok: false, error: "This booking is already paid in full." }, { status: 400 });
+      return NextResponse.json({ ok: false, error: "This project is already paid in full." }, { status: 400 });
     }
 
     const isFirstPayment = booking.amountPaid === 0;
@@ -79,13 +79,13 @@ export async function POST(req: NextRequest) {
 
     if (amountKobo < minimumForThisPayment) {
       return NextResponse.json(
-        { ok: false, error: `This payment must be at least ₦${(minimumForThisPayment / 100).toLocaleString("en-NG")}.` },
+        { ok: false, error: "The amount left has changed. Open this page again and choose once more." },
         { status: 400 }
       );
     }
     if (amountKobo > remaining) {
       return NextResponse.json(
-        { ok: false, error: `This payment can't exceed the remaining balance of ₦${(remaining / 100).toLocaleString("en-NG")}.` },
+        { ok: false, error: "The amount left has changed. Open this page again and choose once more." },
         { status: 400 }
       );
     }
@@ -125,7 +125,7 @@ export async function POST(req: NextRequest) {
     if (!initRes.ok || !initJson?.status || !initJson?.data?.authorization_url) {
       console.error("[paystack/initialize] Paystack rejected the request", initJson);
       return NextResponse.json(
-        { ok: false, error: "Could not start checkout. Please try again." },
+        { ok: false, error: "The payment page did not open. Try again." },
         { status: 502 }
       );
     }
@@ -133,6 +133,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true, authorizationUrl: initJson.data.authorization_url, reference });
   } catch (err) {
     console.error("[paystack/initialize] failed", err);
-    return NextResponse.json({ ok: false, error: "Something went wrong starting checkout." }, { status: 500 });
+    return NextResponse.json({ ok: false, error: "The payment page did not open. Try again." }, { status: 500 });
   }
 }

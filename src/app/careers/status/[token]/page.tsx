@@ -1,169 +1,90 @@
-import { notFound } from "next/navigation";
+import type { ApplicationStatus } from "@prisma/client";
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { Conversation } from "@/components/conversation";
+import { MessageForm } from "@/components/message-form";
+import { PageHeader } from "@/components/page-header";
+import { Steps } from "@/components/steps";
+import { applicationStatus } from "@/lib/application-status";
+import { T } from "@/lib/i18n/language-context";
 import { prisma } from "@/lib/prisma";
 import { postApplicantMessage } from "./actions";
-import { MessageAttachmentInput } from "@/components/message-attachment-input";
-import { MessageAttachment } from "@/components/message-attachment";
-import { CheckCircle2, Circle } from "lucide-react";
 
-export async function generateMetadata({
-  params,
-}: {
-  params: Promise<{ token: string }>;
-}): Promise<Metadata> {
-  const { token } = await params;
-  return {
-    title: "Your application",
-    robots: { index: false, follow: false },
-    alternates: {
-      canonical: `/careers/status/${token}`,
-    },
-  };
-}
-
-const STATUS_ORDER = ["RECEIVED", "IN_REVIEW", "INTERVIEWING", "HIRED"] as const;
-const STATUS_LABELS: Record<string, string> = {
-  RECEIVED: "Received",
-  IN_REVIEW: "In review",
-  INTERVIEWING: "Interviewing",
-  REJECTED: "Not moving forward",
-  HIRED: "Hired",
+// The address is the key to the application, so it must not leak to other sites.
+export const metadata: Metadata = {
+  title: "Your application",
+  robots: { index: false, follow: false },
+  referrer: "no-referrer",
 };
 
-async function markMessagesReadByApplicant(applicationId: string) {
-  try {
-    await prisma.jobMessage.updateMany({
-      where: { applicationId, fromAdmin: true, readByApplicant: false },
-      data: { readByApplicant: true },
-    });
-  } catch {
-    // non-critical, skip silently
-  }
-}
+const steps: ApplicationStatus[] = ["RECEIVED", "IN_REVIEW", "INTERVIEWING", "HIRED"];
 
-export default async function ApplicationStatusPage({
-  params,
-}: {
-  params: Promise<{ token: string }>;
-}) {
+export default async function ApplicationStatusPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-
-  let application;
-  try {
-    application = await prisma.jobApplication.findUnique({
-      where: { accessToken: token },
-      include: {
-        job: true,
-        messages: { orderBy: { createdAt: "asc" } },
-      },
-    });
-  } catch {
-    application = null;
-  }
-
+  const application = await prisma.jobApplication.findUnique({
+    where: { accessToken: token },
+    include: { job: true, messages: { orderBy: { createdAt: "asc" } } },
+  });
   if (!application) notFound();
 
-  await markMessagesReadByApplicant(application.id);
-
-  const isRejected = application.status === "REJECTED";
-  const currentStepIndex = STATUS_ORDER.indexOf(
-    application.status as (typeof STATUS_ORDER)[number]
-  );
+  if (application.messages.some((message) => message.fromAdmin && !message.readByApplicant)) {
+    await prisma.jobMessage.updateMany({
+      where: { applicationId: application.id, fromAdmin: true, readByApplicant: false },
+      data: { readByApplicant: true },
+    });
+  }
 
   return (
-    <div className="mx-auto max-w-2xl px-6 py-24">
-      <p className="mb-3 font-[family-name:var(--font-mono)] text-xs uppercase tracking-wider text-[var(--color-brass)]">
-        Your application
-      </p>
-      <h1 className="font-[family-name:var(--font-display)] text-3xl font-medium tracking-tight">
-        {application.job.title}
-      </h1>
-
-      <div className="glass mt-6 rounded-2xl p-6">
-        {isRejected ? (
-          <p className="text-sm text-[var(--color-slate)]">
-            This application isn&apos;t moving forward right now. Thank you for applying,
-            and feel free to check back for future roles.
-          </p>
-        ) : (
-          <div className="flex items-center justify-between">
-            {STATUS_ORDER.map((step, i) => (
-              <div key={step} className="flex flex-1 items-center">
-                <div className="flex flex-col items-center gap-1.5">
-                  {i <= currentStepIndex ? (
-                    <CheckCircle2 size={16} className="text-[var(--color-brass)]" />
-                  ) : (
-                    <Circle size={16} className="text-[var(--color-slate)]/50" />
-                  )}
-                  <span
-                    className={`text-center text-[10px] uppercase tracking-wider ${
-                      i <= currentStepIndex ? "text-[var(--color-brass)]" : "text-[var(--color-slate)]/60"
-                    }`}
-                  >
-                    {STATUS_LABELS[step]}
-                  </span>
-                </div>
-                {i < STATUS_ORDER.length - 1 && (
-                  <div
-                    className={`mx-1 h-px flex-1 ${
-                      i < currentStepIndex ? "bg-[var(--color-brass)]" : "bg-[var(--color-line)]"
-                    }`}
-                  />
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      <div className="glass mt-6 rounded-2xl p-6">
-        <h2 className="mb-4 font-[family-name:var(--font-display)] text-lg font-medium">
-          Conversation
-        </h2>
-        <div className="max-h-96 space-y-3 overflow-y-auto pr-1">
-          {application.messages.map((m: { id: string; fromAdmin: boolean; body: string; attachmentUrl: string | null; attachmentName: string | null; createdAt: Date }) => (
-            <div
-              key={m.id}
-              className={`max-w-[85%] rounded-lg p-3 text-sm ${
-                m.fromAdmin
-                  ? "bg-white/5"
-                  : "ml-auto border border-[var(--color-brass)]/30 bg-[var(--color-brass)]/10"
-              }`}
-            >
-              <p>{m.body}</p>
-              {m.attachmentUrl && m.attachmentName && (
-                <MessageAttachment url={m.attachmentUrl} name={m.attachmentName} />
-              )}
-              <p className="mt-1 text-[10px] text-[var(--color-slate)]">
-                {m.fromAdmin ? "NOBS AGENT" : "You"} · {new Date(m.createdAt).toLocaleString()}
-              </p>
-            </div>
-          ))}
-        </div>
-
-        <form action={postApplicantMessage} className="mt-4">
-          <input type="hidden" name="token" value={token} />
-          <MessageAttachmentInput signEndpoint="/api/cloudinary/sign-applicant-attachment" />
-          <div className="flex gap-2">
-            <input
-              name="body"
-              placeholder="Ask a question or add anything..."
-              className="flex-1 rounded-lg border border-white/10 bg-white/5 px-4 py-2.5 text-sm outline-none transition focus:border-[var(--color-brass)]"
+    <div className="bg-tint">
+      <PageHeader
+        title={application.job.title}
+        lead={
+          <T values={{ name: application.name }}>
+            {"The application of {name}. Keep the link to this page: it brings you back here without a password."}
+          </T>
+        }
+      />
+      <div className="wrap grid gap-6 py-10 lg:max-w-4xl lg:py-14">
+        <section className="glass rounded-2xl p-5 sm:p-7">
+          <h2 className="mb-4 text-xl font-bold">
+            <T>Where it stands</T>
+          </h2>
+          {application.status === "REJECTED" ? (
+            <p className="max-w-[60ch]">
+              <T>
+                We chose someone else for this role. Thank you for the time you put into it. You are welcome to apply
+                again when another role opens.
+              </T>
+            </p>
+          ) : (
+            <Steps
+              steps={steps.map((status) => applicationStatus[status])}
+              current={steps.indexOf(application.status)}
             />
-            <button
-              type="submit"
-              className="rounded-lg bg-[var(--color-brass)] px-4 py-2.5 text-sm font-medium text-[var(--color-ink)] transition hover:opacity-90"
-            >
-              Send
-            </button>
-          </div>
-        </form>
-      </div>
+          )}
+        </section>
 
-      <p className="mt-6 text-xs text-[var(--color-slate)]">
-        Bookmark this page, it&apos;s your private link for this application. No login
-        needed.
-      </p>
+        <section className="glass rounded-2xl p-5 sm:p-7">
+          <h2 className="mb-4 text-xl font-bold">
+            <T>Messages</T>
+          </h2>
+          <Conversation
+            empty="Nothing here yet. When we write to you, you get an email too."
+            lines={application.messages.map((message) => ({
+              ...message,
+              mine: !message.fromAdmin,
+              who: "NOBS AGENT",
+              at: message.createdAt,
+            }))}
+          />
+          <MessageForm
+            action={postApplicantMessage}
+            fields={{ token }}
+            signEndpoint="/api/cloudinary/sign-applicant-attachment"
+            placeholder="Ask something, or add what you forgot."
+          />
+        </section>
+      </div>
     </div>
   );
 }

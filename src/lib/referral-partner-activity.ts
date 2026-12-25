@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { sendBrevoEmail } from "@/lib/brevo";
-import { buildPartnerInactivityWarningHtml } from "@/lib/partner-email";
+import { partnerInactivityWarning } from "@/lib/partner-email";
 import { suspendPartnerAndPromoteNext } from "@/lib/referral-partner-suspension";
 
 // Agreement clause 7.5: 3 consecutive calendar months with zero paying
@@ -79,8 +79,7 @@ export async function checkPartnerActivityForPreviousMonth(now: Date = new Date(
       } else if (newStreak === CONSECUTIVE_MONTHS_BEFORE_DROP - 1 && process.env.BREVO_API_KEY) {
         await sendBrevoEmail({
           to: [{ email: partner.user.email, name: partner.user.name }],
-          subject: "Your NOBS Agent referral partner seat — 1 more month",
-          htmlContent: buildPartnerInactivityWarningHtml({ name: partner.user.name }),
+          ...partnerInactivityWarning({ partnerName: partner.user.name }),
         }).catch((err) => errors.push(`warning email ${partner.id}: ${err}`));
         warned++;
       }

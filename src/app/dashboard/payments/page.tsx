@@ -1,145 +1,127 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+import { Download } from "lucide-react";
 import { auth } from "@/auth";
+import { When } from "@/components/when";
+import { moneyOf } from "@/lib/booking-money";
+import { T } from "@/lib/i18n/language-context";
+import { markNotificationsRead } from "@/lib/messaging";
+import { bookingsFor } from "@/lib/my-bookings";
 import { prisma } from "@/lib/prisma";
-import { CheckCircle2, CreditCard, FileDown, ExternalLink } from "lucide-react";
 import { receiptCode } from "@/lib/receipts";
 
-function formatNaira(kobo: number) {
-  return `₦${(kobo / 100).toLocaleString("en-NG")}`;
-}
+export const metadata: Metadata = { title: "Payments" };
 
-async function getBookings(email: string) {
-  try {
-    const bookings = await prisma.booking.findMany({
-      where: { email, agreedAmount: { not: null } },
+export default async function PaymentsPage() {
+  const session = await auth();
+  const userId = session!.user.id;
+  await markNotificationsRead(userId, "/dashboard/payments");
+  const { where: mine } = await bookingsFor(userId);
+  const bookings = (
+    await prisma.booking.findMany({
+      where: { AND: [mine, { status: { notIn: ["REJECTED", "CANCELLED"] } }] },
       orderBy: { createdAt: "desc" },
       include: { payments: { orderBy: [{ createdAt: "asc" }, { id: "asc" }] } },
-    });
-    return { bookings, connected: true };
-  } catch {
-    return { bookings: [], connected: false };
-  }
-}
-
-export default async function DashboardPaymentsPage() {
-  const session = await auth();
-  const { bookings, connected } = await getBookings(session!.user.email!);
+    })
+  )
+    .map((booking) => ({ ...booking, money: moneyOf(booking) }))
+    .filter((booking) => booking.money.priced);
 
   return (
-    <div>
-      <h1 className="font-[family-name:var(--font-display)] text-2xl font-medium">
-        Payments
+    <div className="grid gap-6">
+      <h1 className="display-md">
+        <T>Payments</T>
       </h1>
-      <p className="mt-2 text-sm text-[var(--color-slate)]">
-        Deposits and payment history for your projects.
-      </p>
 
-      {!connected && (
-        <div className="glass mt-6 rounded-2xl p-8 text-sm text-[var(--color-slate)]">
-          Not connected to a database yet.
-        </div>
+      {bookings.length === 0 && (
+        <p className="glass max-w-[60ch] rounded-2xl p-6 text-muted">
+          <T>
+            There is nothing to pay. Once we agree on a price for your project, you pay here in one go or in parts, and
+            find every receipt.
+          </T>
+        </p>
       )}
 
-      {connected && bookings.length === 0 && (
-        <div className="glass mt-6 rounded-2xl p-8 text-sm text-[var(--color-slate)]">
-          No payments due right now. Once a project is confirmed with a price, it&apos;ll
-          show up here.
-        </div>
-      )}
+      {bookings.map(({ money, ...booking }) => (
+        <section key={booking.id} className="glass rounded-2xl p-5 sm:p-7">
+          <h2 className="text-xl font-bold">
+            <T>{booking.serviceInterest}</T>
+          </h2>
 
-      <div className="mt-6 space-y-3">
-        {bookings.map(
-          (b: {
-            id: string;
-            serviceInterest: string;
-            agreedAmount: number | null;
-            depositAmount: number | null;
-            depositPercentage: number | null;
-            amountPaid: number;
-            status: string;
-            invoiceToken: string;
-            payments: { id: string; amount: number; createdAt: Date; receiptNumber: number; receiptToken: string }[];
-          }) => {
-            const total = b.agreedAmount ?? 0;
-            const paid = b.amountPaid;
-            const percent = total > 0 ? Math.round((paid / total) * 100) : 0;
-            const fullyPaid = total > 0 && paid >= total;
-            return (
-              <div key={b.id} className="glass rounded-2xl p-6">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex-1">
-                    <p className="font-medium">{b.serviceInterest}</p>
-                    <p className="mt-1 text-xs text-[var(--color-slate)]">
-                      {formatNaira(paid)} of {formatNaira(total)} paid ({percent}%)
-                      {!fullyPaid && `, ${formatNaira(total - paid)} remaining`}
-                    </p>
-                    <div className="mt-2 h-1.5 max-w-xs overflow-hidden rounded-full bg-white/10">
-                      <div
-                        className="h-full rounded-full bg-[var(--color-brass)] transition-all"
-                        style={{ width: `${Math.min(100, percent)}%` }}
-                      />
-                    </div>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2">
-                    {paid > 0 && (
-                      <a
-                        href={`/invoice/${b.invoiceToken}/pdf`}
-                        className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-line)] px-3 py-2 text-xs font-medium transition hover:border-[var(--color-brass)]"
-                      >
-                        <FileDown size={13} /> Invoice
-                      </a>
-                    )}
-                    {b.status === "CONFIRMED" && (
-                      <a
-                        href={`/api/bookings/${b.id}/agreement`}
-                        className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-line)] px-3 py-2 text-xs font-medium transition hover:border-[var(--color-brass)]"
-                      >
-                        <FileDown size={13} /> Agreement
-                      </a>
-                    )}
-                    {fullyPaid ? (
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 px-3 py-1.5 text-xs text-emerald-400">
-                        <CheckCircle2 size={13} /> Paid in full
-                      </span>
-                    ) : (
-                      <Link
-                        href={`/pay/${b.id}`}
-                        className="inline-flex items-center gap-1.5 rounded-full bg-[var(--color-brass)] px-4 py-2 text-xs font-medium text-[var(--color-ink)] transition hover:opacity-90"
-                      >
-                        <CreditCard size={13} /> {paid > 0 ? "Continue payment" : "Pay now"}
-                      </Link>
-                    )}
-                  </div>
-                </div>
+          <p className="mt-3 text-4xl font-bold tabular-nums">
+            {money.remaining > 0 ? money.show(money.remaining) : <T>Paid in full</T>}
+          </p>
+          {money.remaining > 0 && (
+            <p className="text-muted">
+              <T>left to pay</T>
+            </p>
+          )}
+          <div className="mt-4 h-2 overflow-hidden rounded-full bg-field-strong">
+            <div className="h-full rounded-full bg-good" style={{ width: `${money.percent}%` }} />
+          </div>
+          <p className="mt-2 text-muted">
+            <T values={{ paid: money.show(money.paid), total: money.show(money.total) }}>{"{paid} of {total} paid"}</T>
+          </p>
 
-                {b.payments.length > 0 && (
-                  <div className="mt-4 space-y-1.5 border-t border-[var(--color-line)] pt-4">
-                    <p className="text-[11px] font-medium uppercase tracking-wider text-[var(--color-slate)]">Receipts</p>
-                    {b.payments.map((p) => (
-                      <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                        <span>
-                          <span className="font-[family-name:var(--font-mono)] font-semibold">{receiptCode(p.receiptNumber)}</span>
-                          <span className="ml-2 text-[var(--color-slate)]">
-                            {p.createdAt.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })} · {formatNaira(p.amount)}
-                          </span>
-                        </span>
-                        <span className="flex items-center gap-2">
-                          <a href={`/receipt/${p.receiptToken}/pdf`} className="inline-flex items-center gap-1 rounded-full border border-[var(--color-line)] px-2.5 py-1 transition hover:border-[var(--color-brass)]">
-                            <FileDown size={11} /> PDF
-                          </a>
-                          <Link href={`/receipt/${p.receiptToken}`} target="_blank" className="inline-flex items-center gap-1 rounded-full border border-[var(--color-line)] px-2.5 py-1 transition hover:border-[var(--color-brass)]">
-                            <ExternalLink size={11} /> Open
-                          </Link>
-                        </span>
-                      </div>
-                    ))}
-                  </div>
+          <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3">
+            {money.remaining > 0 && (
+              <Link href={`/pay/${booking.id}`} className="btn btn-action">
+                {money.paid > 0 ? (
+                  <T>Pay another part</T>
+                ) : (
+                  <T values={{ amount: money.show(Math.min(money.deposit, money.remaining)) }}>
+                    {"Pay the first {amount}"}
+                  </T>
                 )}
-              </div>
-            );
-          }
-        )}
-      </div>
+              </Link>
+            )}
+            {money.paid > 0 && (
+              <a href={`/invoice/${booking.invoiceToken}/pdf`} className="link inline-flex min-h-11 items-center gap-2">
+                <Download size={18} aria-hidden="true" />
+                <T>Invoice</T>
+              </a>
+            )}
+            {money.naira && booking.status === "CONFIRMED" && (
+              <a href={`/api/bookings/${booking.id}/agreement`} className="link inline-flex min-h-11 items-center gap-2">
+                <Download size={18} aria-hidden="true" />
+                <T>Agreement</T>
+              </a>
+            )}
+          </div>
+
+          {booking.payments.length > 0 && (
+            <div className="mt-6 border-t border-line pt-5">
+              <h3 className="font-bold">
+                <T>Receipts</T>
+              </h3>
+              <ul className="mt-1 divide-y divide-line">
+                {booking.payments.map((payment) => (
+                  <li key={payment.id} className="flex flex-wrap items-center justify-between gap-x-4 py-1.5">
+                    <Link
+                      href={`/receipt/${payment.receiptToken}`}
+                      target="_blank"
+                      className="link inline-flex min-h-11 items-center"
+                    >
+                      {receiptCode(payment.receiptNumber)}
+                    </Link>
+                    <span className="text-muted">
+                      <When at={payment.createdAt} />
+                    </span>
+                    <span className="font-semibold tabular-nums">{money.show(payment.amount)}</span>
+                    <a
+                      href={`/receipt/${payment.receiptToken}/pdf`}
+                      className="link inline-flex min-h-11 items-center gap-2"
+                    >
+                      <Download size={18} aria-hidden="true" />
+                      PDF
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </section>
+      ))}
     </div>
   );
 }

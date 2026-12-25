@@ -2,90 +2,60 @@
 
 import { useState } from "react";
 import Image from "next/image";
-import { X, ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, X } from "lucide-react";
+import { Modal } from "@/components/modal";
+import { useLanguage } from "@/lib/i18n/language-context";
 
+/** More pictures of a project, each shown whole. Tap one to see it full size. */
 export function ProjectGallery({ images, title }: { images: string[]; title: string }) {
-  const [openIndex, setOpenIndex] = useState<number | null>(null);
-
-  if (images.length === 0) return null;
-
-  const close = () => setOpenIndex(null);
-  const prev = () =>
-    setOpenIndex((i) => (i === null ? null : (i - 1 + images.length) % images.length));
-  const next = () => setOpenIndex((i) => (i === null ? null : (i + 1) % images.length));
+  const { tx } = useLanguage();
+  const [open, setOpen] = useState<number | null>(null);
+  const step = (by: number) => setOpen((i) => (i === null ? null : (i + by + images.length) % images.length));
+  const button = "flex h-12 w-12 items-center justify-center rounded-full bg-white text-brand shadow-lg";
 
   return (
-    <>
-      <div className="mt-10 grid grid-cols-1 gap-4 sm:grid-cols-2">
+    <section className="mt-16">
+      <h2 className="text-2xl font-bold">{tx("More pictures")}</h2>
+      <ul className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {images.map((url, i) => (
-          <button
-            key={url}
-            type="button"
-            onClick={() => setOpenIndex(i)}
-            className="group relative aspect-video w-full overflow-hidden rounded-xl border border-[var(--color-line)] bg-black/30"
-          >
-            <Image
-              src={url}
-              alt={`${title} screenshot ${i + 1}`}
-              fill
-              sizes="(max-width: 640px) 100vw, 50vw"
-              className="object-contain"
-            />
-          </button>
+          <li key={url}>
+            <button
+              type="button"
+              onClick={() => setOpen(i)}
+              aria-label={tx("Open picture {n} of {name}", { n: i + 1, name: title })}
+              className="frame relative block aspect-video w-full"
+            >
+              <Image src={url} alt="" fill sizes="(max-width: 640px) 100vw, 26rem" className="object-contain" />
+            </button>
+          </li>
         ))}
-      </div>
+      </ul>
 
-      {openIndex !== null && (
+      <Modal open={open !== null} onClose={() => setOpen(null)} label={title} className="modal-full bg-brand-deep!">
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-6"
-          onClick={close}
+          className="flex h-full items-center justify-center p-4"
+          onKeyDown={(e) => {
+            if (e.key === "ArrowRight") step(1);
+            if (e.key === "ArrowLeft") step(-1);
+          }}
         >
-          <button
-            type="button"
-            onClick={close}
-            aria-label="Close"
-            className="absolute top-6 right-6 text-white/70 transition hover:text-white"
-          >
-            <X size={28} />
+          {/* eslint-disable-next-line @next/next/no-img-element -- shown at its own shape, limited only by the screen */}
+          <img src={images[open ?? 0]} alt={`${title} ${(open ?? 0) + 1}`} className="max-h-full max-w-full rounded-lg" />
+          <button type="button" onClick={() => setOpen(null)} aria-label={tx("Close")} className={`${button} absolute end-4 top-4`}>
+            <X size={24} />
           </button>
-
           {images.length > 1 && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                prev();
-              }}
-              aria-label="Previous image"
-              className="absolute left-4 top-1/2 -translate-y-1/2 text-white/70 transition hover:text-white sm:left-8"
-            >
-              <ChevronLeft size={32} />
-            </button>
-          )}
-
-          {/* eslint-disable-next-line @next/next/no-img-element -- lightbox shows the image at its natural aspect ratio bounded only by viewport size, which next/image's fill mode can't express without a known aspect ratio ahead of time */}
-          <img
-            src={images[openIndex]}
-            alt={`${title} screenshot ${openIndex + 1}`}
-            className="max-h-[85vh] max-w-[90vw] rounded-lg object-contain"
-            onClick={(e) => e.stopPropagation()}
-          />
-
-          {images.length > 1 && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                next();
-              }}
-              aria-label="Next image"
-              className="absolute right-4 top-1/2 -translate-y-1/2 text-white/70 transition hover:text-white sm:right-8"
-            >
-              <ChevronRight size={32} />
-            </button>
+            <div dir="ltr" className="absolute bottom-5 left-1/2 flex -translate-x-1/2 gap-3">
+              <button type="button" onClick={() => step(-1)} aria-label={tx("Previous picture")} className={button}>
+                <ChevronLeft size={26} />
+              </button>
+              <button type="button" onClick={() => step(1)} aria-label={tx("Next picture")} className={button}>
+                <ChevronRight size={26} />
+              </button>
+            </div>
           )}
         </div>
-      )}
-    </>
+      </Modal>
+    </section>
   );
 }

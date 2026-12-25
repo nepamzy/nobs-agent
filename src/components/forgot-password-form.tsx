@@ -1,57 +1,57 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { Loader2, CheckCircle2 } from "lucide-react";
 import { requestPasswordReset } from "@/app/forgot-password/actions";
+import { useLanguage } from "@/lib/i18n/language-context";
 
 export function ForgotPasswordForm() {
-  const [loading, setLoading] = useState(false);
-  const [sent, setSent] = useState(false);
+  const { tx } = useLanguage();
+  const [busy, setBusy] = useState(false);
+  const [sentTo, setSentTo] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
 
-  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    setLoading(true);
-    await requestPasswordReset(new FormData(e.currentTarget));
-    setLoading(false);
-    setSent(true);
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    setBusy(true);
+    setProblem(null);
+    const result = await requestPasswordReset(data).catch(
+      () => ({ ok: false, error: "No connection. Check your internet and try again." }) as const,
+    );
+    setBusy(false);
+    if (result.ok) setSentTo(String(data.get("email")).trim());
+    else setProblem(result.error);
   }
 
-  if (sent) {
+  if (sentTo) {
     return (
-      <div className="glass flex flex-col items-center gap-3 rounded-2xl p-8 text-center">
-        <CheckCircle2 className="text-[var(--color-brass)]" size={28} />
-        <p className="font-[family-name:var(--font-display)] text-lg font-medium">
-          Check your email.
+      <div role="status">
+        <p className="text-2xl font-bold">{tx("Check your email")}</p>
+        <p className="mt-2 text-lg text-muted">
+          {tx("If {email} has an account, the link is on its way. It works for one hour.", { email: sentTo })}
         </p>
-        <p className="text-sm text-[var(--color-slate)]">
-          If an account exists with that address, a reset link is on its way. It expires
-          in one hour.
-        </p>
+        <button type="button" onClick={() => setSentTo(null)} className="btn btn-line mt-6">
+          {tx("Try another email")}
+        </button>
       </div>
     );
   }
 
   return (
-    <form onSubmit={handleSubmit} className="glass space-y-5 rounded-2xl p-8">
+    <form onSubmit={submit} className="grid gap-5">
       <div>
-        <label htmlFor="forgot-password-email" className="mb-1.5 block text-xs font-medium text-[var(--color-slate)]">
-          Email
+        <label htmlFor="forgot-password-email" className="field-label">
+          {tx("Your email")}
         </label>
-        <input
-          id="forgot-password-email"
-          name="email"
-          type="email"
-          required
-          className="w-full rounded-lg border border-white/10 bg-white/5 px-4 py-3 text-sm outline-none transition focus:border-[var(--color-brass)]"
-        />
+        <input id="forgot-password-email" name="email" type="email" required autoComplete="email" className="input" />
       </div>
-      <button
-        type="submit"
-        disabled={loading}
-        className="flex w-full items-center justify-center gap-2 rounded-full bg-[var(--color-brass)] px-6 py-3 text-sm font-medium text-[var(--color-ink)] transition hover:opacity-90 disabled:opacity-60"
-      >
-        {loading && <Loader2 size={16} className="animate-spin" />}
-        {loading ? "Sending" : "Send reset link"}
+      {problem && (
+        <p role="alert" className="font-semibold text-bad">
+          {tx(problem)}
+        </p>
+      )}
+      <button type="submit" disabled={busy} className="btn btn-action">
+        {busy ? tx("Sending") : tx("Email me the link")}
       </button>
     </form>
   );

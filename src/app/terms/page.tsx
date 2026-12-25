@@ -1,14 +1,13 @@
-import type { Metadata } from "next";
+import { PageHeader } from "@/components/page-header";
+import { pageMeta } from "@/lib/page-meta";
 import { getServerLanguage, translateList } from "@/lib/translate-content";
 import { TERMS_SECTIONS, TERMS_INTRO, TERMS_VERSION_DATE } from "@/lib/terms-content";
 
-export const metadata: Metadata = {
+export const metadata = pageMeta({
   title: "Terms of Service",
   description: "The terms governing engagements with NOBS AGENT.",
-  alternates: {
-    canonical: "/terms",
-  },
-};
+  path: "/terms",
+});
 
 // Full legal text, not a marketing summary — this is the exact document a
 // client ticks "I agree" to on the booking form (see TermsPanel), so it
@@ -26,36 +25,27 @@ export default async function TermsPage() {
   const intro = await translateList(TERMS_INTRO, language);
   const headings = await translateList(sections.map((s) => s.heading), language);
   const bodies = await translateList(sections.map((s) => s.body), language);
-  const legalLabel = (await translateList(["Legal"], language))[0];
   const title = (await translateList(["Terms of Service"], language))[0];
   const lastUpdated = (await translateList([`Version dated ${TERMS_VERSION_DATE}`], language))[0];
 
   return (
-    <div className="mx-auto max-w-3xl px-6 py-24">
-      <p className="mb-3 font-[family-name:var(--font-mono)] text-xs uppercase tracking-wider text-[var(--color-brass)]">
-        {legalLabel}
-      </p>
-      <h1 className="font-[family-name:var(--font-display)] text-4xl font-medium tracking-tight sm:text-5xl">
-        {title}
-      </h1>
-      <p className="mt-3 text-sm text-[var(--color-slate)]">{lastUpdated}</p>
-
-      <div className="mt-8 space-y-4 text-sm leading-relaxed text-[var(--color-slate)]">
-        {intro.map((p, i) => (
-          <p key={i}>{p}</p>
-        ))}
+    <>
+      <PageHeader title={title} lead={lastUpdated} />
+      <div className="wrap section">
+        <div className="max-w-[72ch] space-y-10 text-lg text-muted">
+          <div className="space-y-4">
+          {intro.map((p, i) => (
+            <p key={i}>{p}</p>
+          ))}
+          </div>
+          {headings.map((heading, i) => (
+            <section key={heading}>
+              <h2 className="mb-2 text-xl font-bold text-fg">{heading}</h2>
+              <p>{bodies[i]}</p>
+            </section>
+          ))}
+        </div>
       </div>
-
-      <div className="mt-8 space-y-8 text-sm leading-relaxed text-[var(--color-slate)]">
-        {sections.map((_, i) => (
-          <section key={i}>
-            <h2 className="mb-2 font-[family-name:var(--font-display)] text-lg font-medium text-[var(--color-paper)]">
-              {headings[i]}
-            </h2>
-            <p>{bodies[i]}</p>
-          </section>
-        ))}
-      </div>
-    </div>
+    </>
   );
 }

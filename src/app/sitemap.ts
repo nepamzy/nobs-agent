@@ -1,56 +1,28 @@
 import type { MetadataRoute } from "next";
-import { getAllProjectSlugs } from "@/lib/data/projects";
-import { getAllBlogSlugs } from "@/lib/data/blog";
+import { getBlogPosts } from "@/lib/data/blog";
+import { readOr } from "@/lib/data/read";
 import { getSiteUrl } from "@/lib/env";
+import { prisma } from "@/lib/prisma";
+import { siteMap } from "@/lib/site-map";
 
-const SITE_URL = getSiteUrl();
-
-const staticRoutes = [
-  "",
-  "/about",
-  "/services",
-  "/portfolio",
-  "/case-studies",
-  "/testimonials",
-  "/pricing",
-  "/booking",
-  "/contact",
-  "/blog",
-  "/faq",
-  "/careers",
-  "/resources",
-  "/privacy",
-  "/terms",
-];
+// Projects and jobs are saved in the admin, which refreshes this file too.
+export const revalidate = 3600;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const now = new Date();
-
-  const staticEntries: MetadataRoute.Sitemap = staticRoutes.map((route) => ({
-    url: `${SITE_URL}${route}`,
-    lastModified: now,
-    changeFrequency: route === "" ? "weekly" : "monthly",
-    priority: route === "" ? 1 : 0.7,
-  }));
-
-  const [projectSlugs, blogSlugs] = await Promise.all([
-    getAllProjectSlugs(),
-    getAllBlogSlugs(),
+  const [projects, posts, jobs] = await Promise.all([
+    readOr([], () => prisma.project.findMany({ where: { hidden: false }, select: { slug: true, updatedAt: true } })),
+    getBlogPosts(),
+    readOr([], () => prisma.job.findMany({ where: { active: true }, select: { id: true } })),
   ]);
 
-  const projectEntries: MetadataRoute.Sitemap = projectSlugs.map((slug) => ({
-    url: `${SITE_URL}/portfolio/${slug}`,
-    lastModified: now,
-    changeFrequency: "monthly",
-    priority: 0.6,
-  }));
+  // Everything anyone may open, except the account pages.
+  const pages = siteMap.filter((page) => page.access === "public" && page.section !== "Account");
 
-  const blogEntries: MetadataRoute.Sitemap = blogSlugs.map((slug) => ({
-    url: `${SITE_URL}/blog/${slug}`,
-    lastModified: now,
-    changeFrequency: "yearly",
-    priority: 0.5,
-  }));
-
-  return [...staticEntries, ...projectEntries, ...blogEntries];
+  const site = getSiteUrl();
+  return [
+    ...pages.map(({ href }) => ({ url: href === "/" ? site : `${site}${href}` })),
+    ...projects.map(({ slug, updatedAt }) => ({ url: `${site}/portfolio/${slug}`, lastModified: updatedAt })),
+    ...posts.map(({ slug, publishedAt }) => ({ url: `${site}/blog/${slug}`, lastModified: publishedAt })),
+    ...jobs.map(({ id }) => ({ url: `${site}/careers/${id}` })),
+  ];
 }

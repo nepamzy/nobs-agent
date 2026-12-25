@@ -1,352 +1,289 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { ArrowLeft, Phone } from "lucide-react";
+import { deletePartnerAccount } from "@/app/admin/accounts/actions";
+import { ConfirmSubmit } from "@/components/admin/confirm-submit";
+import { JoinAccountForm } from "@/components/admin/join-account-form";
+import { WhatsAppIcon } from "@/components/icons/whatsapp-icon";
+import { SavedForm } from "@/components/saved-form";
+import { shortDate } from "@/lib/dates";
 import { prisma } from "@/lib/prisma";
 import { tierProgress } from "@/lib/referral-tier";
-import { disqualifyReferral, reinstateReferral, markCommissionPaidOut } from "../actions";
-import { deleteUserAccount, linkPastAccount } from "@/app/admin/accounts/actions";
-import { ConfirmSubmit } from "@/components/admin/confirm-submit";
-import { ResendAgreementButton } from "@/components/admin/resend-agreement-button";
-import { Ban, RotateCcw, CheckCircle2, ArrowUpRight, Users, Trash2, Link2 } from "lucide-react";
+import { readablePhone, whatsappLinkTo } from "@/lib/whatsapp-link";
+import {
+  disqualifyReferral,
+  markCommissionPaidOut,
+  reinstateReferral,
+  resendPartnerAgreement,
+  togglePartnerSuspended,
+} from "../actions";
 
-const statusColors: Record<string, string> = {
-  PENDING: "text-[var(--color-slate)]",
-  CONVERTED: "text-emerald-400",
-  DISQUALIFIED: "text-red-400",
-};
+export const metadata: Metadata = { title: "Partner" };
 
-function formatNaira(kobo: number) {
-  return `₦${(kobo / 100).toLocaleString("en-NG")}`;
-}
+const naira = (kobo: number) => `₦${(kobo / 100).toLocaleString("en-NG")}`;
 
-async function getPartner(id: string) {
-  return prisma.referralPartner.findUnique({
+const stages = {
+  PENDING: "has not paid yet",
+  CONVERTED: "paying client",
+  DISQUALIFIED: "does not count",
+} as const;
+
+export default async function PartnerPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const partner = await prisma.referralPartner.findUnique({
     where: { id },
     include: {
       user: { select: { id: true, name: true, email: true, phone: true, deletedAt: true } },
       referrals: {
         include: {
-          referredUser: {
-            select: { name: true, email: true, bookings: { select: { id: true, amountPaid: true } } },
-          },
+          referredUser: { select: { name: true, email: true, _count: { select: { bookings: true } } } },
           commissions: { orderBy: { createdAt: "desc" } },
         },
         orderBy: { createdAt: "desc" },
       },
-      // Override commissions earned off people THIS partner recruited —
-      // see the matching comment in src/app/partner/(dashboard)/page.tsx.
-      overrideCommissions: { orderBy: { createdAt: "desc" }, include: { referral: { include: { partner: { include: { user: { select: { name: true } } } }, referredUser: { select: { name: true } } } } } },
-      // Recruiting tree: who recruited THIS partner (one link up), and
-      // who THIS partner has recruited (drill down further by following
-      // the same "View" link on any row — this page handles any id).
+      overrideCommissions: {
+        orderBy: { createdAt: "desc" },
+        include: {
+          referral: {
+            include: { partner: { include: { user: { select: { name: true } } } }, referredUser: { select: { name: true } } },
+          },
+        },
+      },
       recruitedBy: { include: { user: { select: { name: true } } } },
       recruits: {
-        include: { user: { select: { name: true, email: true } }, _count: { select: { referrals: true, recruits: true } } },
+        include: { user: { select: { name: true } }, _count: { select: { referrals: true } } },
         orderBy: { createdAt: "desc" },
       },
     },
   });
-}
-
-export default async function AdminPartnerDetailPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
-  const { id } = await params;
-
-  let partner;
-  try {
-    partner = await getPartner(id);
-  } catch (err) {
-    console.error("[admin/partners/[id]] getPartner failed", err);
-    partner = null;
-  }
-
   if (!partner) notFound();
+  const { user } = partner;
+  const first = user.name.trim().split(/\s+/)[0];
 
-  const progress = tierProgress(partner.paidReferralCount);
-  const allCommissions = [...partner.referrals.flatMap((r) => r.commissions), ...partner.overrideCommissions];
-  const totalEarned = allCommissions.reduce((sum, c) => sum + c.amount, 0);
-  const totalPending = allCommissions.filter((c) => !c.paidOut).reduce((sum, c) => sum + c.amount, 0);
-  // "Booked" means a Booking record exists at all, regardless of status or
-  // payment — distinct from paidReferralCount, which only counts referrals
-  // that have actually paid. A client can book without having paid yet.
-  const bookedCount = partner.referrals.filter((r) => r.referredUser.bookings.length > 0).length;
+  const commissions = [
+    ...partner.referrals.flatMap((referral) =>
+      referral.commissions.map((c) => ({ ...c, from: referral.referredUser.name, extra: c.isBonusPortion ? "the extra 10%" : "" })),
+    ),
+    ...partner.overrideCommissions.map((c) => ({
+      ...c,
+      from: c.referral.referredUser.name,
+      extra: `sent by ${c.referral.partner.user.name}`,
+    })),
+  ].sort((a, b) => Number(a.paidOut) - Number(b.paidOut) || b.createdAt.getTime() - a.createdAt.getTime());
+  const sum = (rows: { amount: number }[]) => rows.reduce((total, row) => total + row.amount, 0);
+  const { inBonusTier, referralsUntilNextBonus: left } = tierProgress(partner.paidReferralCount);
+
+  const numbers = [
+    { label: "to pay out", value: naira(sum(commissions.filter((c) => !c.paidOut))) },
+    { label: "earned in all", value: naira(sum(commissions)) },
+    { label: "booked a call", value: partner.referrals.filter((r) => r.referredUser._count.bookings > 0).length },
+    { label: "became paying clients", value: partner.paidReferralCount },
+  ];
 
   return (
-    <div>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="font-[family-name:var(--font-display)] text-2xl font-medium">
-            {partner.user.name}
-          </h1>
-          <p className="mt-1 text-sm text-[var(--color-slate)]">
-            {partner.user.email} · {partner.user.phone} · code <code>{partner.referralCode}</code>
-          </p>
-        </div>
-        {!partner.user.deletedAt && (
-          <form action={deleteUserAccount}>
-            <input type="hidden" name="userId" value={partner.user.id} />
-            <input type="hidden" name="redirectTo" value="/admin/partners" />
-            <ConfirmSubmit
-              message={`Delete ${partner.user.name}'s account? Their email frees up for a new signup immediately. Their referral code and commission history stay on file, just suspended — reattaching that specific referral history to a new account isn't supported yet, only past bookings/Client records are.`}
-              title="Delete account"
-              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-line)] px-4 py-2 text-sm font-medium transition hover:border-red-500/50 hover:text-red-400"
+    <div className="grid max-w-3xl gap-5">
+      <div>
+        <Link href="/admin/partners" className="link inline-flex min-h-11 items-center gap-2">
+          <ArrowLeft size={18} aria-hidden="true" />
+          All partners
+        </Link>
+        <h1 className="display-md">{user.name}</h1>
+        <p className="text-muted">
+          <a href={`mailto:${user.email}`} className="link break-all">
+            {user.email}
+          </a>
+          , code {partner.referralCode}, partner since {shortDate(partner.createdAt)}
+          {partner.recruitedBy && (
+            <>
+              , brought by{" "}
+              <Link href={`/admin/partners/${partner.recruitedByPartnerId}`} className="link">
+                {partner.recruitedBy.user.name}
+              </Link>
+            </>
+          )}
+        </p>
+        {partner.suspended && <p className="mt-1 font-semibold text-bad">Paused</p>}
+        {user.phone && (
+          <div className="mt-4 flex flex-wrap gap-3">
+            <a
+              href={whatsappLinkTo(user.phone, `Hello ${first}, this is NOBS AGENT.`) ?? `tel:${user.phone}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn btn-brand btn-sm"
             >
-              <Trash2 size={14} /> Delete account
-            </ConfirmSubmit>
-          </form>
+              <WhatsAppIcon size={18} />
+              Message on WhatsApp
+            </a>
+            <a href={`tel:${user.phone}`} className="btn btn-line btn-sm">
+              <Phone size={18} aria-hidden="true" />
+              Call {readablePhone(user.phone)}
+            </a>
+          </div>
         )}
       </div>
-      {partner.recruitedBy && (
-        <p className="mt-1 text-xs text-[var(--color-slate)]">
-          Recruited by{" "}
-          <Link
-            href={`/admin/partners/${partner.recruitedByPartnerId}`}
-            className="text-[var(--color-brass)] underline underline-offset-4"
-          >
-            {partner.recruitedBy.user.name}
-          </Link>
+
+      <ul className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        {numbers.map((number) => (
+          <li key={number.label} className="glass rounded-2xl p-5">
+            <p className="text-2xl font-bold break-words tabular-nums">{number.value}</p>
+            <p className="text-muted">{number.label}</p>
+          </li>
+        ))}
+      </ul>
+
+      <section className="glass rounded-2xl p-5 sm:p-6">
+        <h2 className="text-xl font-bold">Commission</h2>
+        <p className="mt-1 text-muted">
+          {inBonusTier
+            ? "The next client who pays earns them 20%."
+            : `10% now, and 20% after ${left} more paying ${left === 1 ? "client" : "clients"}.`}
         </p>
-      )}
-
-      <ResendAgreementButton partnerId={partner.id} />
-
-      <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        <div className="glass rounded-2xl p-6">
-          <p className="text-xs uppercase tracking-wider text-[var(--color-slate)]">Booked referrals</p>
-          <p className="mt-2 font-[family-name:var(--font-mono)] text-3xl text-[var(--color-brass)]">
-            {bookedCount}
-          </p>
-          <p className="mt-1 text-xs text-[var(--color-slate)]">
-            Has created a booking, whether or not they&apos;ve paid yet
-          </p>
-        </div>
-        <div className="glass rounded-2xl p-6">
-          <p className="text-xs uppercase tracking-wider text-[var(--color-slate)]">Paid referrals</p>
-          <p className="mt-2 font-[family-name:var(--font-mono)] text-3xl text-[var(--color-brass)]">
-            {partner.paidReferralCount}
-          </p>
-          <p className="mt-1 text-xs text-[var(--color-slate)]">
-            {progress.inBonusTier ? "Currently in 20% bonus tier" : `${progress.referralsUntilNextBonus} until next bonus tier`}
-          </p>
-        </div>
-        <div className="glass rounded-2xl p-6">
-          <p className="text-xs uppercase tracking-wider text-[var(--color-slate)]">Total earned</p>
-          <p className="mt-2 break-words font-[family-name:var(--font-mono)] text-3xl text-[var(--color-brass)]">
-            {formatNaira(totalEarned)}
-          </p>
-        </div>
-        <div className="glass rounded-2xl p-6">
-          <p className="text-xs uppercase tracking-wider text-[var(--color-slate)]">Pending payout</p>
-          <p className="mt-2 break-words font-[family-name:var(--font-mono)] text-3xl text-[var(--color-brass)]">
-            {formatNaira(totalPending)}
-          </p>
-        </div>
-        <div className="glass rounded-2xl p-6">
-          <p className="text-xs uppercase tracking-wider text-[var(--color-slate)]">Bank details</p>
-          <p className="mt-2 whitespace-pre-line text-sm text-[var(--color-slate)]">
-            {partner.bankDetails || "Not provided"}
-          </p>
-        </div>
-      </div>
-
-      {partner.recruits.length > 0 && (
-        <div className="mt-8">
-          <h2 className="mb-4 flex items-center gap-2 font-[family-name:var(--font-display)] text-lg font-medium">
-            <Users size={18} /> Referral partners recruited ({partner.recruits.length})
-          </h2>
-          <div className="space-y-3">
-            {partner.recruits.map((recruit) => (
-              <div key={recruit.id} className="glass flex flex-wrap items-center justify-between gap-3 rounded-xl p-5">
-                <div>
-                  <p className="font-medium">{recruit.user.name}</p>
-                  <p className="mt-1 text-xs text-[var(--color-slate)]">
-                    {recruit.user.email} · {recruit._count.referrals} client
-                    {recruit._count.referrals === 1 ? "" : "s"} · {recruit._count.recruits} recruit
-                    {recruit._count.recruits === 1 ? "" : "s"} of their own
-                  </p>
-                </div>
-                <Link
-                  href={`/admin/partners/${recruit.id}`}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-line)] px-3 py-2 text-xs font-medium transition hover:border-[var(--color-brass)]"
-                >
-                  View <ArrowUpRight size={13} />
-                </Link>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {partner.overrideCommissions.length > 0 && (
-        <div className="mt-8">
-          <h2 className="mb-4 font-[family-name:var(--font-display)] text-lg font-medium">
-            Override commissions received
-          </h2>
-          <div className="glass space-y-1.5 rounded-xl p-5">
-            {partner.overrideCommissions.map((commission) => (
-              <div key={commission.id} className="flex items-center justify-between text-xs">
-                <span className="text-[var(--color-slate)]">
-                  {new Date(commission.createdAt).toLocaleDateString()} — from{" "}
-                  {commission.referral.partner.user.name}&apos;s referral (
-                  {commission.referral.referredUser.name}) —{" "}
-                  <span className="font-[family-name:var(--font-mono)] text-[var(--color-brass)]">
-                    {formatNaira(commission.amount)}
+        <p className="mt-3 whitespace-pre-line">
+          <span className="text-muted">Bank account: </span>
+          {partner.bankDetails || "not given yet"}
+        </p>
+        {commissions.length > 0 && (
+          <ul className="mt-3 divide-y divide-line border-t border-line">
+            {commissions.map((c) => (
+              <li key={c.id} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3">
+                <span>
+                  <span className="font-bold tabular-nums">{naira(c.amount)}</span>
+                  <span className="text-muted">
+                    {" "}
+                    from {c.from}
+                    {c.extra && `, ${c.extra}`}, {shortDate(c.createdAt)}
                   </span>
                 </span>
-                {commission.paidOut ? (
-                  <span className="inline-flex items-center gap-1 text-emerald-400">
-                    <CheckCircle2 size={12} /> Paid out
-                  </span>
+                {c.paidOut ? (
+                  <span className="font-semibold text-good">Paid out</span>
                 ) : (
                   <form action={markCommissionPaidOut}>
-                    <input type="hidden" name="commissionId" value={commission.id} />
+                    <input type="hidden" name="commissionId" value={c.id} />
                     <input type="hidden" name="partnerId" value={partner.id} />
-                    <button
-                      type="submit"
-                      className="rounded-full border border-[var(--color-line)] px-2.5 py-1 transition hover:border-[var(--color-brass)]"
-                    >
-                      Mark paid out
+                    <button type="submit" className="btn btn-line btn-sm">
+                      I paid this
                     </button>
                   </form>
                 )}
-              </div>
+              </li>
             ))}
-          </div>
-        </div>
+          </ul>
+        )}
+      </section>
+
+      <section className="glass rounded-2xl p-5 sm:p-6">
+        <h2 className="text-xl font-bold">People they sent ({partner.referrals.length})</h2>
+        {partner.referrals.length === 0 && <p className="mt-2 text-muted">Nobody yet.</p>}
+        <ul className="divide-y divide-line">
+          {partner.referrals.map((referral) => (
+            <li key={referral.id} className="py-4">
+              <p className="font-bold">{referral.referredUser.name}</p>
+              <p className="break-words text-muted">
+                {referral.referredUser.email}, {stages[referral.status]}
+                {referral.commissionRatePercent ? `, ${referral.commissionRatePercent}% for the partner` : ""}
+              </p>
+              {referral.status === "DISQUALIFIED" ? (
+                <>
+                  {referral.disqualifiedReason && <p className="text-bad">{referral.disqualifiedReason}</p>}
+                  <form action={reinstateReferral}>
+                    <input type="hidden" name="referralId" value={referral.id} />
+                    <button type="submit" className="link min-h-11">
+                      Count them again
+                    </button>
+                  </form>
+                </>
+              ) : (
+                <details>
+                  <summary className="link w-fit cursor-pointer py-2">Don’t count this person</summary>
+                  <div className="mt-2">
+                    <SavedForm
+                      action={disqualifyReferral}
+                      button="Stop counting them"
+                      busy="Saving"
+                      done="Saved."
+                      look="btn-line"
+                      ask={`${user.name} will not earn anything more from ${referral.referredUser.name}. Go on?`}
+                    >
+                      <input type="hidden" name="referralId" value={referral.id} />
+                      <div>
+                        <label htmlFor={`reason-${referral.id}`} className="field-label">
+                          Why? Only our team sees this.
+                        </label>
+                        <input
+                          id={`reason-${referral.id}`}
+                          name="reason"
+                          required
+                          minLength={3}
+                          maxLength={500}
+                          className="input"
+                        />
+                      </div>
+                    </SavedForm>
+                  </div>
+                </details>
+              )}
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      {partner.recruits.length > 0 && (
+        <section className="glass rounded-2xl p-5 sm:p-6">
+          <h2 className="text-xl font-bold">Partners they brought ({partner.recruits.length})</h2>
+          <ul className="mt-2 divide-y divide-line">
+            {partner.recruits.map((recruit) => (
+              <li key={recruit.id} className="py-3">
+                <Link href={`/admin/partners/${recruit.id}`} className="link">
+                  {recruit.user.name}
+                </Link>
+                <span className="text-muted">, sent {recruit._count.referrals}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
-      <div className="mt-8 space-y-4">
-        {partner.referrals.length === 0 && (
-          <p className="text-sm text-[var(--color-slate)]">No referrals yet.</p>
-        )}
-
-        {partner.referrals.map((referral) => {
-          const totalPaidByClient = referral.referredUser.bookings.reduce(
-            (sum, b) => sum + b.amountPaid,
-            0
-          );
-          return (
-            <div key={referral.id} className="glass rounded-xl p-5">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <p className="font-medium">
-                    {referral.referredUser.name}{" "}
-                    <span className={`text-xs ${statusColors[referral.status]}`}>
-                      ({referral.status.toLowerCase()})
-                    </span>
-                  </p>
-                  <p className="mt-1 text-xs text-[var(--color-slate)]">
-                    {referral.referredUser.email} ·{" "}
-                    {referral.referredUser.bookings.length > 0 ? "booked" : "not booked yet"} · paid{" "}
-                    {formatNaira(totalPaidByClient)}
-                    {referral.commissionRatePercent ? ` · ${referral.commissionRatePercent}% rate` : ""}
-                  </p>
-                  {referral.status === "DISQUALIFIED" && referral.disqualifiedReason && (
-                    <p className="mt-1 text-xs text-red-400">Reason: {referral.disqualifiedReason}</p>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-2">
-                  {referral.status !== "DISQUALIFIED" ? (
-                    <form action={disqualifyReferral} className="flex items-center gap-2">
-                      <input type="hidden" name="referralId" value={referral.id} />
-                      <input
-                        type="text"
-                        name="reason"
-                        placeholder="Reason to disqualify"
-                        className="w-40 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs outline-none focus:border-[var(--color-brass)]"
-                      />
-                      <ConfirmSubmit
-                        message={`Disqualify this referral? ${referral.referredUser.name} will no longer earn commission for ${partner.user.name}.`}
-                        title="Disqualify"
-                        className="rounded-lg border border-[var(--color-line)] p-2 transition hover:border-red-500/50 hover:text-red-400"
-                      >
-                        <Ban size={14} />
-                      </ConfirmSubmit>
-                    </form>
-                  ) : (
-                    <form action={reinstateReferral}>
-                      <input type="hidden" name="referralId" value={referral.id} />
-                      <button
-                        type="submit"
-                        title="Reinstate"
-                        className="rounded-lg border border-[var(--color-line)] p-2 transition hover:border-[var(--color-brass)]"
-                      >
-                        <RotateCcw size={14} />
-                      </button>
-                    </form>
-                  )}
-                </div>
-              </div>
-
-              {referral.commissions.length > 0 && (
-                <div className="mt-3 space-y-1.5 border-t border-[var(--color-line)] pt-3">
-                  {referral.commissions.map((commission) => (
-                    <div key={commission.id} className="flex items-center justify-between text-xs">
-                      <span className="text-[var(--color-slate)]">
-                        {new Date(commission.createdAt).toLocaleDateString()} —{" "}
-                        <span className="font-[family-name:var(--font-mono)] text-[var(--color-brass)]">
-                          {formatNaira(commission.amount)}
-                        </span>{" "}
-                        <span className="text-[10px] uppercase tracking-wider text-[var(--color-slate)]">
-                          ({commission.isBonusPortion ? "bonus" : "base"})
-                        </span>
-                      </span>
-                      {commission.paidOut ? (
-                        <span className="inline-flex items-center gap-1 text-emerald-400">
-                          <CheckCircle2 size={12} /> Paid out
-                        </span>
-                      ) : (
-                        <form action={markCommissionPaidOut}>
-                          <input type="hidden" name="commissionId" value={commission.id} />
-                          <input type="hidden" name="partnerId" value={partner.id} />
-                          <button
-                            type="submit"
-                            className="rounded-full border border-[var(--color-line)] px-2.5 py-1 transition hover:border-[var(--color-brass)]"
-                          >
-                            Mark paid out
-                          </button>
-                        </form>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
-
-      {!partner.user.deletedAt && (
-        <div className="glass mt-8 rounded-2xl p-6">
-          <h2 className="flex items-center gap-1.5 font-[family-name:var(--font-display)] text-lg font-medium">
-            <Link2 size={16} /> Link a previous account
-          </h2>
-          <p className="mt-1 max-w-lg text-sm text-[var(--color-slate)]">
-            If this person had a client account before that was deleted, find it by the
-            phone number or email it used — their past bookings (and their old Client
-            record, if it&apos;s not already spoken for) reattach to this account. Doesn&apos;t
-            cover referral-partner history — see the note above.
-          </p>
-          <form action={linkPastAccount} className="mt-4 flex flex-wrap gap-2">
-            <input type="hidden" name="newUserId" value={partner.user.id} />
-            <input type="hidden" name="redirectTo" value={`/admin/partners/${id}`} />
-            <input
-              name="lookup"
-              placeholder="Old phone number or email"
-              className="min-w-[220px] flex-1 rounded-lg border border-white/10 bg-white/5 px-4 py-2.5 text-sm outline-none transition focus:border-[var(--color-brass)]"
-            />
-            <ConfirmSubmit
-              message="Reattach that account's past bookings (and Client record, if free) to this one? This can't be undone from here."
-              title="Link"
-              className="rounded-lg bg-[var(--color-brass)] px-4 py-2.5 text-sm font-medium text-[var(--color-ink)] transition hover:opacity-90"
+      {!user.deletedAt && (
+        <details className="px-1">
+          <summary className="link w-fit cursor-pointer py-2">Agreement, pause or delete</summary>
+          <div className="mt-3 grid gap-8">
+            <SavedForm
+              action={resendPartnerAgreement}
+              button="Email the agreement again"
+              busy="Sending"
+              done="Sent."
+              look="btn-line"
             >
-              Link
-            </ConfirmSubmit>
-          </form>
-        </div>
+              <input type="hidden" name="id" value={partner.id} />
+            </SavedForm>
+            <SavedForm
+              action={togglePartnerSuspended}
+              button={partner.suspended ? "Let them continue" : "Pause this partner"}
+              busy="Saving"
+              done="Saved."
+              look="btn-line"
+              ask={
+                partner.suspended
+                  ? undefined
+                  : `Pause ${user.name}? Their place goes to the next person who is waiting. They are not told by email.`
+              }
+            >
+              <input type="hidden" name="id" value={partner.id} />
+              <input type="hidden" name="suspended" value={String(partner.suspended)} />
+            </SavedForm>
+            <JoinAccountForm userId={user.id} />
+            <form action={deletePartnerAccount}>
+              <input type="hidden" name="userId" value={user.id} />
+              <ConfirmSubmit
+                message={`Delete ${user.name}'s account? What they earned stays on file, and you can bring the account back from "Deleted".`}
+                className="btn btn-line btn-sm text-bad"
+              >
+                Delete {first}
+              </ConfirmSubmit>
+            </form>
+          </div>
+        </details>
       )}
     </div>
   );

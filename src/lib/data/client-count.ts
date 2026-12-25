@@ -1,3 +1,4 @@
+import { readOr } from "@/lib/data/read";
 import { prisma } from "@/lib/prisma";
 import { companyFacts } from "@/lib/company-facts";
 
@@ -10,13 +11,11 @@ import { companyFacts } from "@/lib/company-facts";
 export async function getClientCount(): Promise<number> {
   const { baseline, countsFrom } = companyFacts.clientsServed;
   const since = new Date(countsFrom);
-  try {
+  return readOr(baseline, async () => {
     const [newClients, newProjectsWithoutClient] = await Promise.all([
       prisma.client.count({ where: { createdAt: { gt: since } } }),
-      prisma.project.count({ where: { createdAt: { gt: since }, clientId: null } }),
+      prisma.project.count({ where: { createdAt: { gt: since }, clientId: null, clientUserId: null } }),
     ]);
     return baseline + newClients + newProjectsWithoutClient;
-  } catch {
-    return baseline;
-  }
+  });
 }

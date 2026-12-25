@@ -1,4 +1,5 @@
 import { Check, CheckCheck } from "lucide-react";
+import { T } from "@/lib/i18n/language-context";
 
 export function MessageTicks({
   deliveredAt,
@@ -7,11 +8,13 @@ export function MessageTicks({
   deliveredAt: Date | null;
   readAt: Date | null;
 }) {
-  if (readAt) {
-    return <CheckCheck size={13} className="text-[var(--color-teal)]" aria-label="Seen" />;
-  }
-  if (deliveredAt) {
-    return <CheckCheck size={13} className="text-[var(--color-slate)]" aria-label="Delivered" />;
-  }
-  return <Check size={13} className="text-[var(--color-slate)]" aria-label="Sent" />;
+  const Icon = readAt || deliveredAt ? CheckCheck : Check;
+  return (
+    <>
+      <Icon size={13} aria-hidden="true" className={readAt ? "text-violet" : "text-muted"} />
+      <span className="sr-only">
+        <T>{readAt ? "Seen" : deliveredAt ? "Delivered" : "Sent"}</T>
+      </span>
+    </>
+  );
 }

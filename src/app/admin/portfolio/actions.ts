@@ -1,308 +1,280 @@
 "use server";
 
-import { z } from "zod";
+import type { ProjectStatus } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { z } from "zod";
 import { auth } from "@/auth";
+import type { Saved } from "@/app/admin/bookings/actions";
+import { sendBrevoEmail } from "@/lib/brevo";
+import { PROJECT_STEPS } from "@/lib/portal-words";
 import { prisma } from "@/lib/prisma";
+import { projectNews } from "@/lib/project-email";
+import { sendPushToUser } from "@/lib/push";
+import { refreshSite } from "@/lib/refresh-site";
+import { tellClient } from "@/lib/tell-client";
+import { uniqueSlug } from "@/lib/unique-slug";
 
-async function requireAdmin() {
+const SIGN_IN = "Sign in again as an admin, then save once more.";
+
+async function staff() {
   const session = await auth();
-  if (!session || (session.user.role !== "ADMIN" && session.user.role !== "STAFF")) {
-    throw new Error("Not authorized.");
-  }
+  return session && (session.user.role === "ADMIN" || session.user.role === "STAFF") ? session : null;
+}
+
+async function requireStaff() {
+  const session = await staff();
+  if (!session) throw new Error("Not authorized.");
   return session;
 }
 
-function slugify(input: string) {
-  return input
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/(^-|-$)/g, "");
-}
+const projectPage = (id: string) => `/admin/portfolio/${id}/edit`;
+const freeAddress = (title: string) =>
+  uniqueSlug(title, (slug) => prisma.project.findUnique({ where: { slug }, select: { id: true } }));
 
-// Ensures the slug is actually unique before we hit the database, so a
-// duplicate/similar title never crashes the save with a raw Prisma error.
-// excludeId lets an update skip past the project's own existing slug.
-async function uniqueSlug(base: string, excludeId?: string) {
-  let candidate = base || "project";
-  let suffix = 2;
-  while (
-    await prisma.project.findFirst({
-      where: { slug: candidate, ...(excludeId ? { id: { not: excludeId } } : {}) },
-      select: { id: true },
-    })
-  ) {
-    candidate = `${base}-${suffix}`;
-    suffix += 1;
-  }
-  return candidate;
-}
+// ---------- What is on the website ----------
 
-function friendlyDbErrorMessage(err: unknown): string {
-  if (
-    err &&
-    typeof err === "object" &&
-    "code" in err &&
-    (err as { code?: string }).code === "P2002"
-  ) {
-    return "A project with that slug already exists. Try a different title or set a custom slug.";
-  }
-  return err instanceof Error ? err.message : "Something went wrong saving the project.";
-}
+const text = z.string().trim();
+const orNothing = text.transform((value) => value || null);
 
-export type ProjectFormState = { error: string } | undefined;
+/** An address typed the way people say it, "example.com", with the https added. */
+const address = (problem: string) =>
+  text
+    .transform((value) => (value && !/^[a-z][a-z0-9+.-]*:\/\//i.test(value) ? `https://${value}` : value))
+    .refine((value) => !value || (URL.canParse(value) && /^https?:$/.test(new URL(value).protocol) && new URL(value).hostname.includes(".")), problem)
+    .transform((value) => value || null);
 
-function splitList(value: FormDataEntryValue | null) {
-  if (typeof value !== "string") return [];
-  return value
-    .split(",")
-    .map((v) => v.trim())
-    .filter(Boolean);
-}
-
-// z.url() requires a scheme, but an admin typing a live/GitHub link very
-// often just types "example.com" or "github.com/x/y" — without this,
-// that's a silent-looking crash (see the comment on createProject below),
-// not a validation message anyone would expect for a URL that obviously
-// works in a browser. Assume https when no scheme is given, same as
-// typing it into an address bar.
-function withScheme(value: unknown): unknown {
-  if (typeof value !== "string") return value;
-  const trimmed = value.trim();
-  if (!trimmed || /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)) return trimmed;
-  return `https://${trimmed}`;
-}
-
-// Every field below is optional (including title) — the admin asked to be
-// able to save a project with whatever's filled in right now and come
-// back to fill in the rest later, with nothing blocking the save. The
-// underlying DB columns (title, summary, industry, problem, solution,
-// results) aren't nullable, so createProject/updateProject default an
-// empty title to "Untitled project" (it anchors the slug and the public
-// page's <title>) and leave the rest as empty strings — a blank section
-// on the detail page, not a blocked save.
+// Nothing is required, so that a project can be saved half done and finished
+// later. Without a name it is "Untitled project".
 const projectSchema = z.object({
-  title: z.string().trim().optional().or(z.literal("")),
-  summary: z.string().trim().optional().or(z.literal("")),
-  industry: z.string().trim().optional().or(z.literal("")),
-  problem: z.string().trim().optional().or(z.literal("")),
-  solution: z.string().trim().optional().or(z.literal("")),
-  results: z.string().trim().optional().or(z.literal("")),
-  constraints: z.string().trim().optional().or(z.literal("")),
-  architecture: z.string().trim().optional().or(z.literal("")),
-  keyEngineeringDecisions: z.string().trim().optional().or(z.literal("")),
-  security: z.string().trim().optional().or(z.literal("")),
-  performance: z.string().trim().optional().or(z.literal("")),
-  durationWeeks: z.preprocess(
-    (val) => (val === "" || val === null || val === undefined ? undefined : val),
-    z.coerce.number().int().positive().optional()
-  ),
-  liveUrl: z.preprocess(withScheme, z.string().trim().url().optional().or(z.literal(""))),
-  githubUrl: z.preprocess(withScheme, z.string().trim().url().optional().or(z.literal(""))),
-  coverImage: z.string().trim().optional().or(z.literal("")),
-  clientName: z.string().trim().optional().or(z.literal("")),
+  title: text.max(200, "The name is too long.").transform((title) => title || "Untitled project"),
+  summary: text,
+  industry: text,
+  problem: text,
+  solution: text,
+  results: text,
+  constraints: orNothing,
+  architecture: orNothing,
+  keyEngineeringDecisions: orNothing,
+  security: orNothing,
+  performance: orNothing,
+  coverImage: text,
+  liveUrl: address("The address of the website does not look right. Write it like example.com."),
+  githubUrl: address("The GitHub address does not look right. Write it like github.com/name/project."),
+  technologies: text.transform((list) => list.split(",").map((one) => one.trim()).filter(Boolean)),
+  durationWeeks: text
+    .transform((weeks) => (weeks ? Number(weeks) : null))
+    .refine((weeks) => weeks === null || (Number.isInteger(weeks) && weeks > 0 && weeks < 1000), "Write the weeks as a whole number, like 4."),
+  clientName: text,
 });
 
-// Upserts a Client by name so uploading a project is the only step needed,
-// the client is counted on the homepage without a second manual step in a
-// different admin screen.
-async function resolveClientId(clientName: string | undefined) {
-  if (!clientName) return null;
-  const existing = await prisma.client.findFirst({ where: { name: clientName } });
-  if (existing) return existing.id;
-  const created = await prisma.client.create({ data: { name: clientName } });
-  revalidatePath("/");
-  return created.id;
+/** The fields of the form as the database wants them, or what is wrong with them. */
+async function readForm(data: FormData) {
+  const parsed = projectSchema.safeParse(Object.fromEntries(data.entries()));
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const { clientName, ...fields } = parsed.data;
+  return {
+    fields: {
+      ...fields,
+      gallery: data.getAll("gallery").map(String).filter(Boolean),
+      nda: data.get("nda") === "on",
+      clientId: clientName ? await clientCalled(clientName) : null,
+    },
+  };
 }
 
-// Bound to the form via useActionState (src/components/admin/project-form.tsx)
-// instead of a plain `action={createProject}` — that older binding had no
-// way to surface a thrown error: any validation failure or DB error (a
-// duplicate slug, a bad URL, anything) crashed straight to Next.js's
-// generic error screen with no indication of what was wrong or how to fix
-// it, which from the admin's seat just looked like "I can't add a
-// project." Returning `{ error }` instead of throwing lets the form show
-// the real reason inline and keep whatever the admin already typed.
-export async function createProject(
-  _prevState: ProjectFormState,
-  formData: FormData
-): Promise<ProjectFormState> {
-  await requireAdmin();
-
-  const parsed = projectSchema.safeParse(Object.fromEntries(formData.entries()));
-  if (!parsed.success) {
-    return { error: parsed.error.issues[0]?.message ?? "Invalid input." };
-  }
-
-  const { clientName, ...data } = parsed.data;
-  const title = data.title || "Untitled project";
-  const slug = await uniqueSlug(slugify(String(formData.get("slug") || title)));
-  const clientId = await resolveClientId(clientName);
-
-  try {
-    await prisma.project.create({
-      data: {
-        ...data,
-        slug,
-        title,
-        summary: data.summary || "",
-        industry: data.industry || "",
-        problem: data.problem || "",
-        solution: data.solution || "",
-        results: data.results || "",
-        coverImage: data.coverImage || "",
-        liveUrl: data.liveUrl || null,
-        githubUrl: data.githubUrl || null,
-        constraints: data.constraints || null,
-        architecture: data.architecture || null,
-        keyEngineeringDecisions: data.keyEngineeringDecisions || null,
-        security: data.security || null,
-        performance: data.performance || null,
-        technologies: splitList(formData.get("technologies")),
-        gallery: formData.getAll("gallery").map(String).filter(Boolean),
-        featured: formData.get("featured") === "on",
-        hidden: formData.get("hidden") === "on",
-        nda: formData.get("nda") === "on",
-        clientId,
-      },
-    });
-  } catch (err) {
-    return { error: friendlyDbErrorMessage(err) };
-  }
-
-  revalidatePath("/");
-  revalidatePath("/admin/portfolio");
-  revalidatePath("/portfolio");
-  revalidatePath(`/portfolio/${slug}`);
-  revalidatePath("/case-studies");
-  redirect("/admin/portfolio");
+/** The client with this name, added to the list when they are new. */
+async function clientCalled(name: string): Promise<string> {
+  const known = await prisma.client.findFirst({ where: { name: { equals: name, mode: "insensitive" } }, select: { id: true } });
+  return known?.id ?? (await prisma.client.create({ data: { name }, select: { id: true } })).id;
 }
 
-export async function updateProject(
-  _prevState: ProjectFormState,
-  formData: FormData
-): Promise<ProjectFormState> {
-  await requireAdmin();
+export async function createProject(data: FormData): Promise<Saved> {
+  if (!(await staff())) return { ok: false, error: SIGN_IN };
+  const { fields, error } = await readForm(data);
+  if (!fields) return { ok: false, error };
 
-  const id = formData.get("id");
-  if (typeof id !== "string") return { error: "Missing project id." };
-
-  const parsed = projectSchema.safeParse(Object.fromEntries(formData.entries()));
-  if (!parsed.success) {
-    return { error: parsed.error.issues[0]?.message ?? "Invalid input." };
-  }
-
-  const { clientName, ...data } = parsed.data;
-  const clientId = await resolveClientId(clientName);
-
-  let updated;
-  try {
-    updated = await prisma.project.update({
-      where: { id },
-      data: {
-        ...data,
-        title: data.title || "Untitled project",
-        summary: data.summary || "",
-        industry: data.industry || "",
-        problem: data.problem || "",
-        solution: data.solution || "",
-        results: data.results || "",
-        coverImage: data.coverImage || "",
-        liveUrl: data.liveUrl || null,
-        githubUrl: data.githubUrl || null,
-        constraints: data.constraints || null,
-        architecture: data.architecture || null,
-        keyEngineeringDecisions: data.keyEngineeringDecisions || null,
-        security: data.security || null,
-        performance: data.performance || null,
-        technologies: splitList(formData.get("technologies")),
-        gallery: formData.getAll("gallery").map(String).filter(Boolean),
-        featured: formData.get("featured") === "on",
-        hidden: formData.get("hidden") === "on",
-        nda: formData.get("nda") === "on",
-        ...(clientId ? { clientId } : {}),
-      },
-    });
-  } catch (err) {
-    return { error: friendlyDbErrorMessage(err) };
-  }
-
-  revalidatePath("/admin/portfolio");
-  revalidatePath("/portfolio");
-  revalidatePath(`/portfolio/${updated.slug}`);
-  revalidatePath("/case-studies");
-  redirect("/admin/portfolio");
-}
-
-export async function deleteProject(formData: FormData) {
-  await requireAdmin();
-
-  const id = formData.get("id");
-  if (typeof id !== "string") throw new Error("Missing project id.");
-
-  const deleted = await prisma.project.delete({ where: { id } });
-  revalidatePath("/");
-  revalidatePath("/admin/portfolio");
-  revalidatePath("/portfolio");
-  revalidatePath(`/portfolio/${deleted.slug}`);
-  revalidatePath("/case-studies");
-}
-
-export async function toggleFeatured(formData: FormData) {
-  await requireAdmin();
-  const id = formData.get("id");
-  const featured = formData.get("featured") === "true";
-  if (typeof id !== "string") throw new Error("Missing project id.");
-
-  await prisma.project.update({ where: { id }, data: { featured: !featured } });
-  revalidatePath("/admin/portfolio");
-  revalidatePath("/portfolio");
-  revalidatePath("/case-studies");
-}
-
-export async function toggleHidden(formData: FormData) {
-  await requireAdmin();
-  const id = formData.get("id");
-  const hidden = formData.get("hidden") === "true";
-  if (typeof id !== "string") throw new Error("Missing project id.");
-
-  const toggled = await prisma.project.update({ where: { id }, data: { hidden: !hidden } });
-  revalidatePath("/admin/portfolio");
-  revalidatePath("/portfolio");
-  revalidatePath(`/portfolio/${toggled.slug}`);
-  revalidatePath("/case-studies");
-}
-
-export async function addProjectFile(formData: FormData) {
-  const session = await requireAdmin();
-
-  const projectId = formData.get("projectId");
-  const url = formData.get("url");
-  const fileName = formData.get("fileName");
-  if (typeof projectId !== "string" || typeof url !== "string" || typeof fileName !== "string") {
-    throw new Error("Missing file data.");
-  }
-
-  await prisma.projectFile.create({
-    data: { projectId, url, fileName, uploadedByRole: session.user.role },
+  const project = await prisma.project.create({
+    data: { ...fields, slug: await freeAddress(fields.title), hidden: data.get("show") !== "on" },
   });
-
-  revalidatePath(`/admin/portfolio/${projectId}/edit`);
-  revalidatePath("/dashboard");
+  refreshSite();
+  redirect(projectPage(project.id));
 }
 
-export async function deleteProjectFile(formData: FormData) {
-  await requireAdmin();
+export async function updateProject(data: FormData): Promise<Saved> {
+  if (!(await staff())) return { ok: false, error: SIGN_IN };
+  const id = String(data.get("id"));
+  const { fields, error } = await readForm(data);
+  if (!fields) return { ok: false, error };
 
-  const id = formData.get("id");
-  const projectId = formData.get("projectId");
-  if (typeof id !== "string" || typeof projectId !== "string") {
-    throw new Error("Missing file id.");
+  // The address stays when a project is renamed, so shared links keep working.
+  // Only a project that never had a name gets a new one.
+  const now = await prisma.project.findUnique({ where: { id }, select: { title: true } });
+  if (!now) return { ok: false, error: "This project was deleted." };
+  const named = now.title === "Untitled project" && fields.title !== now.title;
+  await prisma.project.update({
+    where: { id },
+    data: { ...fields, ...(named ? { slug: await freeAddress(fields.title) } : {}) },
+  });
+  refreshSite();
+  return { ok: true };
+}
+
+export async function deleteProject(data: FormData) {
+  await requireStaff();
+  const id = String(data.get("id"));
+  await prisma.$transaction([
+    prisma.notification.deleteMany({ where: { link: `/dashboard/projects/${id}` } }),
+    prisma.project.delete({ where: { id } }),
+  ]);
+  refreshSite();
+  redirect("/admin/portfolio");
+}
+
+/** Shown before the others, on the homepage too. */
+export async function toggleFeatured(data: FormData) {
+  await requireStaff();
+  await prisma.project.update({
+    where: { id: String(data.get("id")) },
+    data: { featured: data.get("featured") !== "true" },
+  });
+  refreshSite();
+}
+
+export async function toggleHidden(data: FormData) {
+  await requireStaff();
+  await prisma.project.update({
+    where: { id: String(data.get("id")) },
+    data: { hidden: data.get("hidden") !== "true" },
+  });
+  refreshSite();
+}
+
+// ---------- What the client follows in their account ----------
+
+/** Opens a project for a client. It is not on the website, only in their account. */
+export async function startProject(data: FormData): Promise<Saved> {
+  if (!(await staff())) return { ok: false, error: SIGN_IN };
+  const title = String(data.get("title") ?? "").trim().slice(0, 200);
+  if (title.length < 2) return { ok: false, error: "Give the project a name first." };
+  const client = await prisma.user.findFirst({
+    where: { id: String(data.get("clientUserId")), role: "CLIENT", deletedAt: null },
+    select: { id: true },
+  });
+  if (!client) return { ok: false, error: "This client has no account any more." };
+
+  const project = await prisma.project.create({
+    data: {
+      title,
+      slug: await freeAddress(title),
+      summary: "",
+      problem: "",
+      solution: "",
+      results: "",
+      industry: "",
+      coverImage: "",
+      hidden: true,
+      clientUserId: client.id,
+      status: "IN_PROGRESS",
+    },
+  });
+  revalidatePath("/admin", "layout");
+  redirect(projectPage(project.id));
+}
+
+const progressSchema = z.object({
+  id: text.min(1),
+  clientUserId: text,
+  status: z.enum(PROJECT_STEPS.map((step) => step.status) as [ProjectStatus, ...ProjectStatus[]]),
+  percent: z.coerce.number().int().min(0).max(100),
+  steps: z.array(z.object({ title: text.min(1).max(150), completed: z.boolean() })).max(30),
+});
+
+/** Whose project it is, where it stands, and the news about that. */
+export async function saveProgress(data: FormData): Promise<Saved> {
+  if (!(await staff())) return { ok: false, error: SIGN_IN };
+  let steps: unknown;
+  try {
+    steps = JSON.parse(String(data.get("steps") ?? "[]"));
+  } catch {
+    steps = null;
   }
+  const parsed = progressSchema.safeParse({ ...Object.fromEntries(data.entries()), steps });
+  if (!parsed.success) return { ok: false, error: "Something in this form is not right. Load the page again." };
+  const { id, status, percent, ...form } = parsed.data;
 
-  await prisma.projectFile.delete({ where: { id } });
-  revalidatePath(`/admin/portfolio/${projectId}/edit`);
-  revalidatePath("/dashboard");
+  const [before, client] = await Promise.all([
+    prisma.project.findUnique({
+      where: { id },
+      include: { milestones: true, progress: { orderBy: { createdAt: "desc" }, take: 1 } },
+    }),
+    form.clientUserId
+      ? prisma.user.findFirst({
+          where: { id: form.clientUserId, role: "CLIENT", deletedAt: null },
+          select: { id: true, name: true, email: true },
+        })
+      : null,
+  ]);
+  if (!before) return { ok: false, error: "This project was deleted." };
+  if (form.clientUserId && !client) return { ok: false, error: "This client has no account any more. Choose another one." };
+
+  await prisma.$transaction([
+    prisma.project.update({ where: { id }, data: { clientUserId: client?.id ?? null, status } }),
+    prisma.milestone.deleteMany({ where: { projectId: id } }),
+    prisma.milestone.createMany({ data: form.steps.map((step, order) => ({ ...step, order, projectId: id })) }),
+    ...(percent === (before.progress[0]?.percentage ?? 0)
+      ? []
+      : [prisma.projectProgress.create({ data: { projectId: id, percentage: percent } })]),
+  ]);
+  revalidatePath("/admin", "layout");
+  revalidatePath("/dashboard", "layout");
+
+  if (!client || data.get("tell") !== "on") return { ok: true };
+
+  const already = new Set(before.milestones.filter((step) => step.completed).map((step) => step.title));
+  const news = projectNews({
+    id,
+    title: before.title,
+    status,
+    percent,
+    finished: form.steps.filter((step) => step.completed && !already.has(step.title)).map((step) => step.title),
+  });
+  await prisma.notification.create({ data: { userId: client.id, title: news.title, body: news.line, link: news.link } });
+  await sendPushToUser(client.id, { title: news.title, body: news.line, url: news.link });
+  try {
+    await sendBrevoEmail({ to: [{ email: client.email, name: client.name }], ...news.email(client.name) });
+  } catch (err) {
+    console.error("[project-news] email failed", err);
+    return { ok: false, error: "Saved, and it shows in their account. Only the email did not go out." };
+  }
+  return { ok: true };
+}
+
+export async function addProjectFile(data: FormData) {
+  const session = await requireStaff();
+  const { projectId, url, fileName } = z
+    .object({ projectId: text.min(1), url: text.url(), fileName: text.min(1).max(200) })
+    .parse(Object.fromEntries(data.entries()));
+  const { project } = await prisma.projectFile.create({
+    data: { projectId, url, fileName, uploadedByRole: session.user.role },
+    select: { project: { select: { title: true, clientUserId: true } } },
+  });
+  if (project.clientUserId) {
+    await tellClient(project.clientUserId, {
+      title: `New file for ${project.title}`,
+      subject: `NOBS AGENT sent you a file for ${project.title}`,
+      text: `We added ${fileName} to ${project.title}. You can download it in your account.`,
+      link: `/dashboard/projects/${projectId}`,
+      button: "Open your project",
+    });
+  }
+  revalidatePath(projectPage(projectId));
+  revalidatePath("/dashboard", "layout");
+}
+
+export async function deleteProjectFile(data: FormData) {
+  await requireStaff();
+  const { projectId } = await prisma.projectFile.delete({ where: { id: String(data.get("id")) }, select: { projectId: true } });
+  revalidatePath(projectPage(projectId));
+  revalidatePath("/dashboard", "layout");
 }

@@ -6,7 +6,7 @@ import { recordPaystackPayment } from "@/lib/paystack-payment";
 // back to /pay/[bookingId] (src/app/api/paystack/verify/route.ts) is the
 // normal path, but it never fires if the client closes the tab or loses
 // signal right after paying. This webhook records the payment anyway.
-// Set its URL (https://www.nobs-agent.site/api/paystack/webhook) in the
+// Set its URL (<site address>/api/paystack/webhook) in the
 // Paystack dashboard under Settings → API Keys & Webhooks.
 
 // Paystack signs each webhook with the account's secret key:

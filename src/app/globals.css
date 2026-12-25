@@ -1,106 +1,664 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
-  /* Color tokens */
-  --color-ink: #0b0d12;
-  --color-ink-2: #12151d;
-  --color-ink-3: #1b1f2a;
-  --color-paper: #f6f5f1;
-  --color-paper-2: #efece3;
-  --color-brass: #e4b343;
-  --color-brass-dim: #a5822f;
-  --color-teal: #3ed6c4;
-  --color-slate: #8b93a3;
-  --color-line: rgba(228, 179, 67, 0.16);
+  /* Brand colours. The same in light and dark. */
+  --color-brand: #0b3528; /* palm green: footer, dark panels, buttons on orange */
+  --color-brand-deep: #072419;
+  --color-brand-soft: #14523d;
+  --color-action: #ff5a1f; /* palm-oil orange: the front page, main buttons */
+  --color-action-soft: #ff7541;
+  --color-on-action: #1a0d07; /* white fails on this orange, so text is dark */
+  --color-lilac: #cdb8ff;
+  --color-on-lilac: #0b3528;
+  --color-on-brand: #ffffff;
+  --color-on-brand-muted: #c9ddd3;
 
-  /* Type */
-  --font-display: var(--font-fraunces);
-  --font-body: var(--font-inter);
-  --font-mono: var(--font-jbmono);
+  /* Page colours. These are the light values, dark ones are below. */
+  --color-page: #ffffff;
+  --color-tint: #f6f2ff;
+  --color-raised: #ffffff;
+  --color-fg: #0b3528;
+  --color-muted: #4b6158;
+  --color-accent: #0e6a4b;
+  --color-line: #dce5e0;
+  --color-edge: #7f968c;
+  --color-field: #f5f8f6;
+  --color-field-strong: #e6eeea;
+  --color-good: #12784a;
+  --color-bad: #b3261e;
+  --color-warn: #8a5a00;
+  --color-violet: #5a3fae;
 
-  --animate-drift: drift 18s ease-in-out infinite;
-  --animate-pulse-soft: pulse-soft 3s ease-in-out infinite;
+  /* The record book: always paper, whatever the theme. */
+  --color-paper: #ffffff;
+  --color-paper-edge: #d8d0c6;
+  --color-rule: #c3d3f1;
+  --color-margin: #e0605a;
+  --color-biro: #2b3ea8;
+
+  /* Type. Self-hosted, see src/fonts. */
+  --font-display: var(--font-ojuju), "Noto Kufi Arabic", "Noto Sans SC", system-ui, sans-serif;
+  --font-sans: var(--font-commissioner), system-ui, -apple-system, "Segoe UI", "Noto Sans Arabic", "Noto Sans SC", sans-serif;
+  --font-hand: var(--font-reenie), "Segoe Print", cursive;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
-@keyframes drift {
-  0%, 100% { transform: translate3d(0,0,0) rotate(0deg); }
-  50% { transform: translate3d(0,-14px,0) rotate(1.2deg); }
+.dark {
+  --color-page: #0a241b;
+  --color-tint: #0f2e23;
+  --color-raised: #123629;
+  --color-fg: #f1f7f3;
+  --color-muted: #a9c2b6;
+  --color-accent: #cdb8ff;
+  --color-line: #1f4a3a;
+  --color-edge: #5f8475;
+  --color-field: #0f2e23;
+  --color-field-strong: #1c4535;
+  --color-good: #6fdca4;
+  --color-bad: #ff9d94;
+  --color-warn: #ffcf75;
+  --color-violet: #cdb8ff;
+  color-scheme: dark;
 }
 
-@keyframes pulse-soft {
-  0%, 100% { opacity: .55; }
-  50% { opacity: 1; }
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    scroll-padding-top: 6rem;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  /* The page behind an open pop-up stays put. */
+  html:has(dialog.modal[open]) {
+    overflow: hidden;
+  }
+
+  body {
+    background: var(--color-page);
+    color: var(--color-fg);
+    font-family: var(--font-sans);
+    line-height: 1.55;
+  }
+
+  /* Tailwind resets buttons to the arrow cursor. */
+  button:not(:disabled),
+  summary,
+  label[for],
+  [role="button"] {
+    cursor: pointer;
+  }
+
+  ::selection {
+    background: var(--color-action);
+    color: var(--color-on-action);
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--focus, var(--color-accent));
+    outline-offset: 3px;
+    border-radius: 4px;
+  }
 }
 
-html {
-  scroll-behavior: smooth;
+@layer components {
+  /* Layout ------------------------------------------------------------- */
+  .wrap {
+    width: 100%;
+    max-width: 80rem;
+    margin-inline: auto;
+    padding-inline: clamp(1.125rem, 4vw, 2.25rem);
+  }
+
+  .section {
+    padding-block: clamp(3.5rem, 2.4rem + 5vw, 7rem);
+  }
+
+  /* Coloured areas. Each one re-points the page colours, so text, lines,
+     chips and fields inside it stay readable without extra classes. */
+  .on-brand,
+  .dark .on-blaze {
+    --focus: var(--color-lilac);
+    --color-fg: #ffffff;
+    --color-muted: #c9ddd3;
+    --color-accent: #ffffff;
+    --color-line: rgb(255 255 255 / 0.2);
+    --color-edge: rgb(255 255 255 / 0.48);
+    --color-raised: #14523d;
+    --color-field: rgb(255 255 255 / 0.08);
+    --color-field-strong: rgb(255 255 255 / 0.15);
+    --color-good: #8fe0b4;
+    --color-bad: #ffb3ab;
+    --chip-on: #ffffff;
+    --chip-on-text: #0b3528;
+    background: var(--color-brand);
+    color: var(--color-fg);
+  }
+
+  .on-blaze {
+    --focus: #1a0d07;
+    --color-fg: #1a0d07;
+    --color-muted: #2e1408;
+    --color-accent: #1a0d07;
+    --color-line: rgb(26 13 7 / 0.28);
+    --color-edge: rgb(26 13 7 / 0.55);
+    --color-raised: #ff7541;
+    --chip-on: #0b3528;
+    --chip-on-text: #ffffff;
+    background: var(--color-action);
+    color: var(--color-fg);
+  }
+
+  .on-lilac {
+    --focus: #0b3528;
+    --color-fg: #0b3528;
+    --color-muted: #2f4a3f;
+    --color-accent: #0b3528;
+    --color-line: rgb(11 53 40 / 0.24);
+    --color-edge: rgb(11 53 40 / 0.55);
+    --color-raised: #ffffff;
+    --chip-on: #0b3528;
+    --chip-on-text: #ffffff;
+    background: var(--color-lilac);
+    color: var(--color-fg);
+  }
+
+  .dark .on-lilac {
+    --focus: var(--color-lilac);
+    --color-fg: #f6f2ff;
+    --color-muted: #d5c9f3;
+    --color-accent: #cdb8ff;
+    --color-line: rgb(246 242 255 / 0.2);
+    --color-edge: rgb(246 242 255 / 0.5);
+    --color-raised: #44337a;
+    --chip-on: #cdb8ff;
+    --chip-on-text: #0b3528;
+    background: #35275f;
+  }
+
+  /* White paper inside any area, in either theme: phone screens, the book. */
+  .on-paper,
+  .dark .on-paper {
+    --focus: #0e6a4b;
+    --color-page: #ffffff;
+    --color-tint: #f6f2ff;
+    --color-raised: #ffffff;
+    --color-fg: #0b3528;
+    --color-muted: #4b6158;
+    --color-accent: #0e6a4b;
+    --color-line: #dce5e0;
+    --color-edge: #7f968c;
+    --color-field: #f5f8f6;
+    --color-field-strong: #e6eeea;
+    --color-good: #12784a;
+    --color-bad: #b3261e;
+    --chip-on: #0b3528;
+    --chip-on-text: #ffffff;
+    background: #ffffff;
+    color: var(--color-fg);
+    color-scheme: light;
+  }
+
+  /* Headlines ---------------------------------------------------------- */
+  .display-xl,
+  .display-lg,
+  .display-md {
+    font-family: var(--font-display);
+    font-weight: 800;
+    text-wrap: balance;
+  }
+
+  .display-xl {
+    font-size: clamp(2.65rem, 1.65rem + 4vw, 4.6rem);
+    line-height: 1.02;
+    letter-spacing: -0.012em;
+  }
+
+  .display-lg {
+    font-size: clamp(2.3rem, 1.6rem + 2.8vw, 3.7rem);
+    line-height: 1.04;
+    letter-spacing: -0.01em;
+  }
+
+  .display-md {
+    font-size: clamp(1.85rem, 1.4rem + 1.8vw, 2.75rem);
+    line-height: 1.1;
+    letter-spacing: -0.005em;
+  }
+
+  /* Arabic letters reach higher and lower, and are joined. */
+  :is(.display-xl, .display-lg, .display-md):lang(ar) {
+    line-height: 1.32;
+    letter-spacing: 0;
+  }
+
+  /* Chinese headlines break only where their translation has a mark for it (U+200B). */
+  :is(.display-xl, .display-lg, .display-md):lang(zh) {
+    line-height: 1.18;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+
+  .lead {
+    font-size: clamp(1.0625rem, 1rem + 0.35vw, 1.1875rem);
+    line-height: 1.55;
+    color: var(--color-muted);
+    text-wrap: pretty;
+  }
+
+  /* Buttons ------------------------------------------------------------ */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 3.25rem;
+    padding: 0.625rem 1.5rem;
+    border-radius: 0.75rem;
+    font-weight: 700;
+    font-size: 1.0625rem;
+    line-height: 1.2;
+    text-align: center;
+    transition: background-color 0.15s, box-shadow 0.15s, transform 0.1s;
+  }
+
+  .btn:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+
+  .btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  .btn-sm {
+    min-height: 2.75rem;
+    padding: 0.5rem 1.125rem;
+    border-radius: 0.625rem;
+    font-size: 1rem;
+  }
+
+  /* The one main button of a page or area. */
+  .btn-action {
+    background: var(--color-action);
+    color: var(--color-on-action);
+  }
+
+  .btn-action:hover:not(:disabled) {
+    background: var(--color-action-soft);
+  }
+
+  .btn-brand {
+    background: var(--color-brand);
+    color: #ffffff;
+  }
+
+  .btn-brand:hover:not(:disabled) {
+    background: var(--color-brand-soft);
+  }
+
+  .dark .btn-brand {
+    background: #f1f7f3;
+    color: #0b3528;
+  }
+
+  .dark .btn-brand:hover:not(:disabled) {
+    background: #ffffff;
+  }
+
+  /* On orange the main button is green. At night that area turns green,
+     so there the main button is orange. */
+  .dark .on-blaze .btn-brand {
+    background: var(--color-action);
+    color: var(--color-on-action);
+  }
+
+  .dark .on-blaze .btn-brand:hover:not(:disabled) {
+    background: var(--color-action-soft);
+  }
+
+  .btn-line {
+    background: transparent;
+    color: inherit;
+    box-shadow: inset 0 0 0 2px var(--color-edge);
+  }
+
+  .btn-line:hover:not(:disabled) {
+    box-shadow: inset 0 0 0 2px var(--color-fg);
+  }
+
+  /* Links inside text and lists ---------------------------------------- */
+  .link {
+    color: var(--color-accent);
+    font-weight: 600;
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+    text-underline-offset: 0.22em;
+    transition: text-decoration-color 0.15s;
+  }
+
+  .link:hover {
+    text-decoration-color: currentColor;
+  }
+
+  /* Choices: business type, language, filters -------------------------- */
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 2.75rem;
+    padding: 0.375rem 1.0625rem;
+    border-radius: 999px;
+    font-weight: 600;
+    white-space: nowrap;
+    box-shadow: inset 0 0 0 1.5px var(--color-edge);
+    transition: background-color 0.15s, color 0.15s, box-shadow 0.15s;
+  }
+
+  .chip:hover {
+    box-shadow: inset 0 0 0 1.5px var(--color-fg);
+  }
+
+  .chip[aria-pressed="true"],
+  .chip[aria-checked="true"],
+  .chip[aria-current],
+  .chip:has(input:checked) {
+    background: var(--chip-on, var(--color-fg));
+    color: var(--chip-on-text, var(--color-page));
+    box-shadow: none;
+  }
+
+  .chip:has(input:focus-visible) {
+    outline: 3px solid var(--focus, var(--color-accent));
+    outline-offset: 2px;
+  }
+
+  /* The small buttons under the menu of a signed-in area. */
+  .tool {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    width: 100%;
+    min-height: 2.75rem;
+    padding-inline: 1rem;
+    border-radius: 0.75rem;
+    font-weight: 600;
+    text-align: start;
+    color: var(--color-muted);
+  }
+
+  .tool:hover:not(:disabled) {
+    background: var(--color-field-strong);
+    color: var(--color-fg);
+  }
+
+  /* Form fields -------------------------------------------------------- */
+  .field-label {
+    display: block;
+    margin-bottom: 0.4rem;
+    font-weight: 600;
+  }
+
+  .input {
+    width: 100%;
+    min-height: 3.25rem;
+    padding: 0.7rem 0.95rem;
+    border: 1.5px solid var(--color-edge);
+    border-radius: 0.75rem;
+    background: var(--color-raised);
+    color: var(--color-fg);
+    font-size: 1.0625rem;
+    line-height: 1.4;
+  }
+
+  select.input {
+    appearance: none;
+    padding-inline-end: 2.75rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' fill='none' stroke='%236b857a' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 7.5 5 5 5-5'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.95rem center;
+  }
+
+  [dir="rtl"] select.input {
+    background-position: left 0.95rem center;
+  }
+
+  textarea.input {
+    min-height: 8rem;
+    resize: vertical;
+  }
+
+  .input::placeholder {
+    color: var(--color-muted);
+    opacity: 0.85;
+  }
+
+  .input:focus-visible {
+    border-color: var(--color-accent);
+    outline: 3px solid color-mix(in srgb, var(--color-accent) 35%, transparent);
+    outline-offset: 0;
+    border-radius: 0.75rem;
+  }
+
+  .input[aria-invalid="true"] {
+    border-color: var(--color-bad);
+  }
+
+  /* Panels used by the portal, admin and forms. ------------------------ */
+  .glass {
+    background: var(--color-raised);
+    border: 1px solid var(--color-line);
+  }
+
+  .glass-solid {
+    background: var(--color-page);
+    border-bottom: 1px solid var(--color-line);
+  }
+
+  /* Uploaded logos and photos are made for a white background, so their
+     frame stays white in both themes. */
+  .frame {
+    background: #ffffff;
+    border: 1px solid var(--color-line);
+    border-radius: 1rem;
+    overflow: hidden;
+  }
+
+  /* Pop-ups (src/components/modal.tsx). ------------------------------- */
+  .modal {
+    margin: auto;
+    padding: 0;
+    border: 0;
+    width: min(100% - 2rem, 30rem);
+    max-width: none;
+    max-height: calc(100dvh - 2rem);
+    border-radius: 1.25rem;
+    background: var(--color-page);
+    color: var(--color-fg);
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+
+  .modal::backdrop {
+    background: rgb(7 36 25 / 0.62);
+  }
+
+  .modal-full {
+    margin: 0;
+    width: 100%;
+    height: 100dvh;
+    max-height: none;
+    border-radius: 0;
+  }
+
+  /* Small notices at the bottom: cookies, install. They sit above the
+     phone's bottom bar and clear of the "Talk to us" button. */
+  .notice {
+    position: fixed;
+    z-index: 45;
+    inset-inline: 0.75rem;
+    bottom: calc(5rem + env(safe-area-inset-bottom));
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.75rem 0.75rem 0.75rem 1.125rem;
+    border: 1px solid var(--color-line);
+    border-radius: 1rem;
+    background: var(--color-raised);
+    box-shadow: 0 12px 32px -10px rgb(7 36 25 / 0.45);
+  }
+
+  @media (min-width: 64rem) {
+    .notice {
+      inset-inline: 1.5rem auto;
+      bottom: 1.5rem;
+      max-width: 30rem;
+    }
+  }
+
+  /* The announcement strip, once someone has closed it. */
+  html[data-strip="off"] .strip {
+    display: none;
+  }
+
+  /* The record book ----------------------------------------------------- */
+  .book {
+    --row: 2.875rem;
+    --gutter: 4rem;
+    position: relative;
+    background-color: var(--color-paper);
+    background-image:
+      linear-gradient(
+        90deg,
+        transparent calc(var(--gutter) - 0.9rem),
+        var(--color-margin) calc(var(--gutter) - 0.9rem),
+        var(--color-margin) calc(var(--gutter) - 0.9rem + 1.5px),
+        transparent calc(var(--gutter) - 0.9rem + 1.5px)
+      ),
+      repeating-linear-gradient(
+        to bottom,
+        transparent 0,
+        transparent calc(var(--row) - 1px),
+        var(--color-rule) calc(var(--row) - 1px),
+        var(--color-rule) var(--row)
+      );
+    color: #0b3528;
+    border-radius: 0.25rem 0.875rem 0.875rem 0.25rem;
+    box-shadow:
+      5px 5px 0 -1px #f4f2ee,
+      6px 6px 0 0 var(--color-paper-edge),
+      10px 10px 0 -1px #f4f2ee,
+      11px 11px 0 0 var(--color-paper-edge);
+  }
+
+  [dir="rtl"] .book {
+    background-image:
+      linear-gradient(
+        270deg,
+        transparent calc(var(--gutter) - 0.9rem),
+        var(--color-margin) calc(var(--gutter) - 0.9rem),
+        var(--color-margin) calc(var(--gutter) - 0.9rem + 1.5px),
+        transparent calc(var(--gutter) - 0.9rem + 1.5px)
+      ),
+      repeating-linear-gradient(
+        to bottom,
+        transparent 0,
+        transparent calc(var(--row) - 1px),
+        var(--color-rule) calc(var(--row) - 1px),
+        var(--color-rule) var(--row)
+      );
+  }
+
+  @media (max-width: 40rem) {
+    .book {
+      --row: 2.6rem;
+      --gutter: 3.6rem;
+    }
+  }
+
+  /* Text on the book uses the light colours in both themes. */
+  .on-book {
+    --color-fg: #0b3528;
+    --color-muted: #4b6158;
+  }
+
+  .book-row {
+    display: flex;
+    align-items: center;
+    min-height: var(--row);
+    padding-inline: var(--gutter) 1rem;
+  }
+
+  .biro {
+    font-family: var(--font-hand);
+    color: var(--color-biro);
+    /* Inside a book that knows its longest line (--widest, in ems), that line fits. */
+    font-size: min(1.95rem, calc((100cqi - var(--gutter) - 1.25rem) / var(--widest, 1)));
+    line-height: 1;
+    white-space: nowrap;
+  }
 }
 
-body {
-  background: var(--color-ink);
-  color: var(--color-paper);
-  font-family: var(--font-body);
+@utility scrollbar-none {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
 }
 
-.light body {
-  background: var(--color-paper);
-  color: var(--color-ink);
+/* The one piece of motion the site is known for: a line writing itself. */
+@keyframes write-in {
+  from {
+    clip-path: inset(-20% 100% -20% -4%);
+  }
+  to {
+    clip-path: inset(-20% -4% -20% -4%);
+  }
 }
 
-::selection {
-  background: var(--color-brass);
-  color: var(--color-ink);
+[dir="rtl"] .write-in {
+  animation-name: write-in-rtl;
 }
 
-/* blueprint grid backdrop */
-.blueprint-grid {
-  background-image:
-    linear-gradient(var(--color-line) 1px, transparent 1px),
-    linear-gradient(90deg, var(--color-line) 1px, transparent 1px);
-  background-size: 56px 56px;
+@keyframes write-in-rtl {
+  from {
+    clip-path: inset(-20% -4% -20% 100%);
+  }
+  to {
+    clip-path: inset(-20% -4% -20% -4%);
+  }
 }
 
-.glass {
-  background: rgba(255,255,255,0.04);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(255,255,255,0.08);
+.write-in {
+  animation: write-in 0.5s cubic-bezier(0.3, 0.1, 0.3, 1) both;
 }
 
-.light .glass {
-  background: rgba(255,255,255,0.55);
-  border: 1px solid rgba(11,13,18,0.08);
+@keyframes strike {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
 }
 
-/* Same frosted look as .glass, but opaque enough to actually cover what's
-   behind it — for things that sit ON TOP of scrolling content (a sticky
-   header, a dropdown menu) rather than inside the normal page flow, where
-   .glass's near-transparent tint lets that content bleed through. */
-.glass-solid {
-  background: rgba(11,13,18,0.94);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(255,255,255,0.08);
-}
-
-.light .glass-solid {
-  background: rgba(255,255,255,0.94);
-  border: 1px solid rgba(11,13,18,0.08);
+.strike path {
+  stroke-dasharray: 1;
+  animation: strike 0.32s ease-out both;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  * { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
-}
-
-.scrollbar-none {
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-}
-.scrollbar-none::-webkit-scrollbar {
-  display: none;
-}
-
-:focus-visible {
-  outline: 2px solid var(--color-brass);
-  outline-offset: 3px;
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

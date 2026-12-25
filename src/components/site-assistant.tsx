@@ -1,14 +1,26 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { MessageCircleQuestion, Send, X, Loader2, Mic, Square } from "lucide-react";
+import { Send, X, Loader2, Mic, Square } from "lucide-react";
+import { WhatsAppLink } from "@/components/whatsapp-link";
 import { useLanguage } from "@/lib/i18n/language-context";
 import type { LanguageCode } from "@/lib/i18n/translations";
 
-// Floating "ask us anything" chat for visitors, backed by
+// "Ask us anything" chat for visitors, backed by
 // src/app/api/assistant/route.ts. The conversation is kept in
 // sessionStorage, so it survives page navigation within a visit but
-// isn't stored anywhere else. Sits above the WhatsApp button.
+// isn't stored anywhere else. It has no button of its own: the "Talk to
+// us" button, the phone menu and some pages open it with openAssistant().
+
+const OPEN_EVENT = "nobs-open-assistant";
+
+/** Opens the chat from anywhere, and asks the question if one is given. */
+export function openAssistant(question?: string) {
+  window.dispatchEvent(new CustomEvent<string | undefined>(OPEN_EVENT, { detail: question }));
+}
+
+// The first things people ask, so nobody faces an empty box.
+export const ASSISTANT_STARTERS = ["Which package fits my business?", "How long will it take?", "How do payments work?"];
 
 type ChatMessage = { role: "user" | "assistant"; content: string };
 
@@ -75,7 +87,7 @@ function Linkified({ text }: { text: string }) {
           <span key={i}>
             <a
               href={href}
-              className="underline underline-offset-2 hover:text-[var(--color-brass)]"
+              className="font-semibold underline underline-offset-2"
               target={own ? undefined : "_blank"}
               rel="noopener noreferrer"
             >
@@ -90,7 +102,7 @@ function Linkified({ text }: { text: string }) {
 }
 
 export function SiteAssistant() {
-  const { t, language } = useLanguage();
+  const { t, tx, language } = useLanguage();
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
@@ -119,14 +131,35 @@ export function SiteAssistant() {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
   }, [messages, sending, open]);
 
-  function openChat() {
-    // Restore this visit's earlier conversation the first time it opens.
-    if (!loaded) {
-      setMessages(loadHistory());
-      setLoaded(true);
-    }
-    setOpen(true);
-  }
+  // Kept in a ref so the listener below is added once and still always sees
+  // the latest messages.
+  const onOpen = useRef<(question?: string) => void>(() => {});
+  useEffect(() => {
+    onOpen.current = (question) => {
+      // Restore this visit's earlier conversation the first time it opens.
+      const history = loaded ? messages : loadHistory();
+      if (!loaded) {
+        setMessages(history);
+        setLoaded(true);
+      }
+      setOpen(true);
+      if (question) void send(undefined, question, history);
+    };
+  });
+  useEffect(() => {
+    const listener = (e: Event) => onOpen.current((e as CustomEvent<string | undefined>).detail);
+    window.addEventListener(OPEN_EVENT, listener);
+    return () => window.removeEventListener(OPEN_EVENT, listener);
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
 
   function updateMessages(next: ChatMessage[]) {
     setMessages(next);
@@ -144,12 +177,12 @@ export function SiteAssistant() {
   // `overrideText` lets the mic flow send the just-transcribed phrase
   // straight away without waiting on the `input` state update (which
   // wouldn't be visible yet in this same tick).
-  async function send(e?: FormEvent, overrideText?: string) {
+  async function send(e?: FormEvent, overrideText?: string, history = messages) {
     e?.preventDefault();
     const text = (overrideText ?? input).trim();
     if (!text || sending) return;
 
-    const next = [...messages, { role: "user" as const, content: text.slice(0, MAX_CHARS) }];
+    const next = [...history, { role: "user" as const, content: text.slice(0, MAX_CHARS) }];
     updateMessages(next);
     setInput("");
     setError(null);
@@ -165,7 +198,7 @@ export function SiteAssistant() {
       // non-200 status; a normal reply is streamed as plain text.
       if (!res.ok || !res.body) {
         const data = await res.json().catch(() => null);
-        setError(typeof data?.error === "string" ? data.error : t("assistant_error"));
+        setError(typeof data?.error === "string" ? tx(data.error) : t("assistant_error"));
         return;
       }
 
@@ -239,118 +272,119 @@ export function SiteAssistant() {
   // the mic listening in the background.
   useEffect(() => () => recognitionRef.current?.abort(), []);
 
+  if (!open) return null;
+
   return (
-    <>
-      {!open && (
+    <div
+      role="dialog"
+      aria-label={t("assistant_title")}
+      className="fixed inset-x-3 bottom-3 z-50 flex max-h-[82dvh] flex-col overflow-hidden rounded-2xl border border-line bg-page shadow-2xl shadow-brand/30 sm:inset-x-auto sm:end-6 sm:bottom-6 sm:h-[36rem] sm:w-[25rem]"
+    >
+      <div className="on-brand flex items-start justify-between gap-3 py-4 ps-5 pe-3">
+        <div>
+          <p className="text-lg font-bold">{t("assistant_title")}</p>
+          <p className="mt-0.5 text-sm text-muted">{t("assistant_subtitle")}</p>
+        </div>
         <button
           type="button"
-          onClick={openChat}
-          aria-label={t("assistant_open")}
-          title={t("assistant_open")}
-          className="fixed bottom-24 right-6 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-[var(--color-brass)] text-[var(--color-ink)] shadow-lg shadow-black/30 transition hover:scale-105"
+          onClick={() => setOpen(false)}
+          aria-label={t("assistant_close")}
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full hover:bg-field-strong"
         >
-          <MessageCircleQuestion size={26} />
+          <X size={20} />
         </button>
-      )}
+      </div>
 
-      {open && (
-        <div
-          role="dialog"
-          aria-label={t("assistant_title")}
-          className="fixed inset-x-3 bottom-3 z-50 flex max-h-[80vh] flex-col overflow-hidden rounded-2xl border border-[var(--color-line)] bg-[var(--color-ink)] shadow-2xl shadow-black/50 sm:inset-x-auto sm:right-6 sm:bottom-6 sm:h-[560px] sm:w-[380px]"
-        >
-          <div className="flex items-start justify-between gap-3 border-b border-[var(--color-line)] p-4">
-            <div>
-              <p className="font-[family-name:var(--font-display)] text-base font-medium text-[var(--color-paper)]">
-                {t("assistant_title")}
-              </p>
-              <p className="mt-0.5 text-xs text-[var(--color-slate)]">{t("assistant_subtitle")}</p>
-            </div>
+      <div ref={listRef} className="flex-1 space-y-3 overflow-y-auto p-4" aria-live="polite">
+        <div className="max-w-[88%] rounded-2xl rounded-ss-sm bg-field-strong px-4 py-3">
+          {t("assistant_greeting")}
+        </div>
+        {messages.length === 0 && (
+          <div className="flex flex-wrap gap-2 pt-1">
+            {ASSISTANT_STARTERS.map((question) => (
+              <button
+                key={question}
+                type="button"
+                className="chip whitespace-normal py-2 text-start text-sm"
+                onClick={() => void send(undefined, tx(question))}
+              >
+                {tx(question)}
+              </button>
+            ))}
+          </div>
+        )}
+        {messages.map((m, i) => (
+          <div
+            key={i}
+            className={`max-w-[88%] whitespace-pre-wrap rounded-2xl px-4 py-3 ${
+              m.role === "user"
+                ? "ms-auto w-fit rounded-se-sm bg-brand text-on-brand dark:bg-lilac dark:text-on-lilac"
+                : "rounded-ss-sm bg-field-strong"
+            }`}
+          >
+            {m.role === "assistant" ? <Linkified text={m.content} /> : m.content}
+          </div>
+        ))}
+        {sending && (
+          <div className="flex items-center gap-2 text-sm text-muted">
+            <Loader2 size={16} className="animate-spin" />
+            {t("assistant_thinking")}
+          </div>
+        )}
+        {error && (
+          <div className="text-sm">
+            <p className="text-bad">{error}</p>
+            <WhatsAppLink className="link mt-1 inline-flex min-h-11 items-center gap-2" iconSize={18} />
+          </div>
+        )}
+      </div>
+
+      <form onSubmit={send} className="border-t border-line p-3">
+        <div className="flex items-end gap-2">
+          <label htmlFor="site-assistant-input" className="sr-only">
+            {t("assistant_placeholder")}
+          </label>
+          <textarea
+            id="site-assistant-input"
+            ref={inputRef}
+            rows={1}
+            maxLength={MAX_CHARS}
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                void send();
+              }
+            }}
+            placeholder={listening ? t("assistant_mic_listening") : t("assistant_placeholder")}
+            className="input max-h-32 min-h-12 flex-1 resize-none text-base"
+          />
+          {micSupported && (
             <button
               type="button"
-              onClick={() => setOpen(false)}
-              aria-label={t("assistant_close")}
-              className="rounded-full p-1.5 text-[var(--color-slate)] transition hover:bg-white/10 hover:text-[var(--color-paper)]"
+              onClick={listening ? stopListening : startListening}
+              disabled={sending}
+              aria-label={listening ? t("assistant_mic_listening") : t("assistant_mic_start")}
+              title={listening ? t("assistant_mic_listening") : t("assistant_mic_start")}
+              className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl transition disabled:opacity-40 ${
+                listening ? "bg-bad text-page" : "bg-field-strong"
+              }`}
             >
-              <X size={18} />
+              {listening ? <Square size={18} /> : <Mic size={18} />}
             </button>
-          </div>
-
-          <div ref={listRef} className="flex-1 space-y-3 overflow-y-auto p-4" aria-live="polite">
-            <div className="max-w-[85%] rounded-2xl rounded-tl-sm bg-white/5 px-3.5 py-2.5 text-sm text-[var(--color-paper)]">
-              {t("assistant_greeting")}
-            </div>
-            {messages.map((m, i) => (
-              <div
-                key={i}
-                className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-3.5 py-2.5 text-sm ${
-                  m.role === "user"
-                    ? "ml-auto rounded-tr-sm bg-[var(--color-brass)] text-[var(--color-ink)]"
-                    : "rounded-tl-sm bg-white/5 text-[var(--color-paper)]"
-                }`}
-              >
-                {m.role === "assistant" ? <Linkified text={m.content} /> : m.content}
-              </div>
-            ))}
-            {sending && (
-              <div className="flex items-center gap-2 text-xs text-[var(--color-slate)]">
-                <Loader2 size={14} className="animate-spin" />
-                {t("assistant_thinking")}
-              </div>
-            )}
-            {error && <p className="text-xs text-red-400">{error}</p>}
-          </div>
-
-          <form onSubmit={send} className="border-t border-[var(--color-line)] p-3">
-            <div className="flex items-end gap-2">
-              <label htmlFor="site-assistant-input" className="sr-only">
-                {t("assistant_placeholder")}
-              </label>
-              <textarea
-                id="site-assistant-input"
-                ref={inputRef}
-                rows={1}
-                maxLength={MAX_CHARS}
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
-                    e.preventDefault();
-                    void send();
-                  }
-                }}
-                placeholder={listening ? t("assistant_mic_listening") : t("assistant_placeholder")}
-                className="max-h-32 min-h-[44px] flex-1 resize-none rounded-xl border border-white/10 bg-white/5 px-3.5 py-2.5 text-sm text-[var(--color-paper)] outline-none transition focus:border-[var(--color-brass)]"
-              />
-              {micSupported && (
-                <button
-                  type="button"
-                  onClick={listening ? stopListening : startListening}
-                  disabled={sending}
-                  aria-label={listening ? t("assistant_mic_listening") : t("assistant_mic_start")}
-                  title={listening ? t("assistant_mic_listening") : t("assistant_mic_start")}
-                  className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border transition disabled:opacity-40 ${
-                    listening
-                      ? "animate-pulse border-red-400/60 bg-red-400/10 text-red-400"
-                      : "border-white/10 bg-white/5 text-[var(--color-paper)] hover:border-[var(--color-brass)]"
-                  }`}
-                >
-                  {listening ? <Square size={16} /> : <Mic size={16} />}
-                </button>
-              )}
-              <button
-                type="submit"
-                disabled={sending || !input.trim()}
-                aria-label={t("assistant_send")}
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--color-brass)] text-[var(--color-ink)] transition hover:opacity-90 disabled:opacity-40"
-              >
-                <Send size={16} />
-              </button>
-            </div>
-            <p className="mt-2 text-[10px] text-[var(--color-slate)]">{t("assistant_note")}</p>
-          </form>
+          )}
+          <button
+            type="submit"
+            disabled={sending || !input.trim()}
+            aria-label={t("assistant_send")}
+            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-action text-on-action transition hover:bg-action-soft disabled:opacity-40"
+          >
+            <Send size={18} className="rtl:-scale-x-100" />
+          </button>
         </div>
-      )}
-    </>
+        <p className="mt-2 text-xs text-muted">{t("assistant_note")}</p>
+      </form>
+    </div>
   );
 }

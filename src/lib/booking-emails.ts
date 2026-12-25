@@ -14,9 +14,10 @@ import {
   siteBase,
   whatsappUrl,
 } from "@/lib/email-layout";
+import { callTime } from "@/lib/nigeria-time";
 
 // The email a client gets when a booking is made for them (by the NOBS AGENT
-// team, from the admin side) or by them (the public form or their dashboard).
+// team, from the admin side) or by them (the booking form).
 // It repeats every detail of the booking so they can check it, says what
 // happens next, and never states a price: the price is only agreed later, and
 // the payment link comes in its own email at that point.
@@ -39,29 +40,14 @@ export type BookingEmailInput = {
   // "team": booked on the client's behalf by NOBS AGENT. "client": they
   // booked it themselves, this is the confirmation.
   bookedBy: "team" | "client";
-  // True when the booking is attached to an account, so the dashboard link
-  // will show it. Otherwise the email points to creating an account instead.
-  hasAccount: boolean;
+  // The client's own page, when they have an account that will show this
+  // booking. Null points them to creating one instead.
+  pageUrl: string | null;
 };
 
 // Short reference the client can quote, e.g. BK-AB12CD34.
 export function bookingReference(bookingId: string) {
   return `BK-${bookingId.slice(-8).toUpperCase()}`;
-}
-
-// The form stores the wall-clock time exactly as it was typed (it is parsed as
-// UTC on the server), so it is shown back the same way: no timezone shifting.
-function formatWhen(d: Date) {
-  return new Intl.DateTimeFormat("en-GB", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: true,
-    timeZone: "UTC",
-  }).format(d);
 }
 
 function detailRow(label: string, valueHtml: string, last = false) {
@@ -80,13 +66,12 @@ export function buildBookingEmail(input: BookingEmailInput): { subject: string; 
   const first = input.name.trim().split(/\s+/)[0] || "there";
   const ref = bookingReference(input.bookingId);
   const meeting = MEETING_LABELS[input.meetingType] ?? input.meetingType;
-  const when = formatWhen(input.scheduledFor);
+  const when = callTime(input.scheduledFor);
   const notes = input.notes?.trim() || "";
   // Single line, so a pasted newline can never end up in the subject header.
   const projectLine = input.serviceInterest.replace(/\s+/g, " ").trim();
   const team = input.bookedBy === "team";
 
-  const dashboardUrl = `${site}/dashboard`;
   const signupUrl = `${site}/signup`;
 
   const lead = team
@@ -121,8 +106,8 @@ export function buildBookingEmail(input: BookingEmailInput): { subject: string; 
     )
     .join("");
 
-  const account = input.hasAccount
-    ? `You can follow this booking, your payments and your messages to us from your dashboard.`
+  const account = input.pageUrl
+    ? `You can follow this booking, your payments and your messages to us on your own page.`
     : `Create a free account with this email address to follow this booking, your payments and your messages to us.`;
 
   const body = `
@@ -140,7 +125,7 @@ export function buildBookingEmail(input: BookingEmailInput): { subject: string; 
             <table role="presentation" cellpadding="0" cellspacing="0" width="100%">${next}</table>
             ${paragraph(account, 16)}
             <div style="padding: 0 0 8px;">
-              ${input.hasAccount ? button(dashboardUrl, "Open my dashboard") : button(signupUrl, "Create my account")}
+              ${input.pageUrl ? button(esc(input.pageUrl), "Open my page") : button(signupUrl, "Create my account")}
               ${CLEAR}
             </div>
           </td>
@@ -181,7 +166,7 @@ export function buildBookingEmail(input: BookingEmailInput): { subject: string; 
     "3. Once the price is agreed we email you a secure payment link. Every payment comes with a numbered receipt.",
     "",
     account,
-    input.hasAccount ? dashboardUrl : signupUrl,
+    input.pageUrl ?? signupUrl,
     "",
     `Something not right, or want to change the time? Reply to this email and quote ${ref}.`,
     ...(wa ? [`WhatsApp: ${wa}`] : []),

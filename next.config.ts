@@ -2,10 +2,9 @@ import type { NextConfig } from "next";
 import { withSentryConfig } from "@sentry/nextjs/config";
 
 // Every external host this app actually talks to from the browser —
-// checkout SDKs (Paystack/Flutterwave), Cloudinary uploads/delivery,
-// Google Analytics/GTM, and drei's HDR environment-map CDN for the 3D
-// hero. Keep this list in sync with what's really loaded; a stray fetch
-// or embed will otherwise fail silently behind the CSP below.
+// checkout SDKs (Paystack/Flutterwave), Cloudinary uploads/delivery and
+// Google Analytics/GTM. Keep this list in sync with what's really loaded;
+// a stray fetch or embed will otherwise fail silently behind the CSP below.
 const isDev = process.env.NODE_ENV !== "production";
 
 const ContentSecurityPolicy = [
@@ -20,17 +19,13 @@ const ContentSecurityPolicy = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https://res.cloudinary.com https://*.cloudinary.com https://*.googletagmanager.com https://*.google-analytics.com",
   "font-src 'self' data:",
-  // raw.githack.com serves the HDR environment map @react-three/drei's
-  // <Environment preset="studio" /> loads for the homepage's 3D robot hero
-  // — it 301-redirects to raw.githubusercontent.com, and CSP connect-src
-  // is enforced against the redirect target too, so both are needed.
   // o4511891311296512.ingest.de.sentry.io is where the browser SDK sends
   // error reports directly (see next.config.ts's withSentryConfig comment
   // for why this isn't tunneled through our own /monitoring route).
   // GA4 ships requests through region-sharded subdomains (e.g.
   // region1.google-analytics.com, region1.analytics.google.com), not just
   // the bare www host, so these need wildcards rather than exact hosts.
-  "connect-src 'self' https://api.cloudinary.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://api.paystack.co https://api.flutterwave.com https://checkout.flutterwave.com https://raw.githack.com https://raw.githubusercontent.com https://o4511891311296512.ingest.de.sentry.io",
+  "connect-src 'self' https://api.cloudinary.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://api.paystack.co https://api.flutterwave.com https://checkout.flutterwave.com https://o4511891311296512.ingest.de.sentry.io",
   // Paystack/Flutterwave's checkout SDKs open their payment UI in an
   // embedded iframe from these hosts — verify against a real test
   // transaction before relying on this list in production.
@@ -50,7 +45,9 @@ const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "X-Frame-Options", value: "SAMEORIGIN" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), interest-cohort=()" },
+  // The chat assistant has a "speak your question" button, so this site
+  // itself may ask for the microphone. Nothing embedded in it may.
+  { key: "Permissions-Policy", value: "camera=(), microphone=(self), geolocation=(), interest-cohort=()" },
 ];
 
 const nextConfig: NextConfig = {

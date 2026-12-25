@@ -1,603 +1,530 @@
 "use client";
 
-import { useState, useRef, useEffect, type FormEvent, type ChangeEvent } from "react";
-import { Loader2, CheckCircle2, Paperclip, X } from "lucide-react";
-import { SignupPromptModal } from "@/components/signup-prompt-modal";
-import { uploadBookingFile } from "@/app/dashboard/new-project/actions";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import Link from "next/link";
+import { ChevronDown, Paperclip, X } from "lucide-react";
+import { AccountModal } from "@/components/account-modal";
+import { SentPanel } from "@/components/sent-panel";
 import { TermsPanel } from "@/components/terms-panel";
-import {
-  services,
-  budgetOptionsForService,
-  OTHER_SERVICE_OPTION,
-  isFixedRecurringRate,
-  isAiAutomationService,
-  recurringUnitFor,
-  AI_AUTOMATION_SERVICE_NAMES,
-} from "@/lib/booking-budget-options";
+import { WhatsAppLink } from "@/components/whatsapp-link";
+import { attachToBooking } from "@/lib/attach-to-booking";
+import { AI_AUTOMATION_SERVICE_NAMES, OTHER_SERVICE_OPTION } from "@/lib/booking-budget-options";
 import { BOOKING_CURRENCIES, type BookingCurrencyCode } from "@/lib/booking-currencies";
-import { internationalFloorPrices } from "@/lib/data/pricing-international";
-import { useCurrency } from "@/lib/currency-context";
-import { convertAmount } from "@/lib/exchange-rates";
+import { budgetChoices, OTHER_BUDGET } from "@/lib/budget-choices";
+import { useLanguage } from "@/lib/i18n/language-context";
+import { clockIn, localeOf } from "@/lib/dates";
+import { callTime, momentOf } from "@/lib/nigeria-time";
 
-type Status = "idle" | "submitting" | "success" | "error";
+const ANOTHER_DAY = "another";
+const DAYS_SHOWN = 10;
 
-// Sentinel shown as the last budget option everywhere a real number isn't
-// forced on someone — picking it swaps the dropdown for a free-text input
-// (see the budgetRange <select> below) so a client who doesn't fit the
-// preset bands can still say what they actually have to spend, instead of
-// picking a tier that's wrong in either direction.
-const OTHER_BUDGET_OPTION = "Other — I'll describe it";
+const meetings = [
+  { value: "video", label: "Video call" },
+  { value: "phone", label: "Phone call" },
+  { value: "in-person", label: "In person, in Kaduna" },
+];
 
-// Rounds a computed tier boundary to a "clean" number worth showing a
-// client — bucket size scales with magnitude, same idea as
-// src/lib/booking-budget-options.ts's Naira rounding, but currency-agnostic
-// since this runs on whatever currency the visitor picked, already
-// converted from the USD floor.
-function roundToNiceBudgetNumber(amount: number): number {
-  const bucket = amount >= 50_000 ? 5_000 : amount >= 10_000 ? 1_000 : amount >= 2_000 ? 500 : 100;
-  return Math.round(amount / bucket) * bucket;
+const hours = [
+  { title: "Morning", times: [7, 8, 9, 10, 11] },
+  { title: "Afternoon", times: [12, 13, 14, 15, 16] },
+  { title: "Evening", times: [17, 18, 19, 20, 21] },
+  { title: "Night", times: [22, 23, 0, 1, 2, 3, 4, 5, 6] },
+];
+
+const clock = (hour: number) => `${String(hour).padStart(2, "0")}:00`;
+
+function daysAfter(today: string, count: number): string[] {
+  const start = Date.parse(`${today}T00:00:00Z`);
+  return Array.from({ length: count }, (_, i) => new Date(start + (i + 1) * 86_400_000).toISOString().slice(0, 10));
 }
 
-// The budget field's real options for a given package + currency. NGN
-// keeps the existing 3-tier range picker, anchored to the real /pricing
-// minimum. Outside Nigeria a package's real floor price
-// (src/lib/data/pricing-international.ts) is never a live-FX conversion
-// of the Naira figure, but it also isn't shown as a single locked-in
-// number — three escalating bands above the floor (4/3x, 10/3x, 5x, e.g.
-// a $3,000 floor becomes $3,000–$4,000 / $4,000–$10,000 /
-// $10,000–$15,000) let someone signal a bigger budget, plus a leading
-// "Not sure yet" for someone who doesn't know yet. A recurring item
-// (Maintenance, SEO, Hosting) is its one fixed rate per period instead.
-// A service with no international price at all falls back to a plain
-// "to be quoted" option instead of guessing a number.
-// `rates` still loading (null) returns no options at all, so the field
-// can't be submitted until real prices are known —
-// src/lib/exchange-rates.ts's convertAmount needs it to mean anything.
-// Every branch below ends with OTHER_BUDGET_OPTION tacked on, except a
-// recurring rate (Website Maintenance, SEO, Hosting) — that's one real fixed
-// number, not a range to negotiate, so there's nothing to "describe
-// instead of." AI Automation is the other exception: its single "find out
-// during your scoping call" option is all it ever gets, in any currency.
-function computeBudgetOptions(
-  service: string,
-  currency: BookingCurrencyCode,
-  rates: Record<string, number> | null
-): string[] {
-  if (!service) return [];
-
-  // AI Automation is never priced on the form, in any currency: its one
-  // option is "Find out during your scoping call", with no "Other" escape
-  // hatch to type a number into.
-  if (isAiAutomationService(service)) return budgetOptionsForService(service);
-
-  if (currency === "NGN") {
-    const options = budgetOptionsForService(service);
-    return isFixedRecurringRate(service) ? options : [...options, OTHER_BUDGET_OPTION];
-  }
-
-  const floorUsd = internationalFloorPrices[service];
-  if (floorUsd === undefined) return ["To be quoted after your call", OTHER_BUDGET_OPTION];
-  if (!rates) return [];
-
-  const meta = BOOKING_CURRENCIES.find((c) => c.code === currency);
-  const fmt = (n: number) => `${meta?.symbol ?? currency} ${n.toLocaleString()}`;
-
-  const floor = Math.round(convertAmount(floorUsd, "USD", currency, rates));
-
-  // A recurring rate (Maintenance, SEO, Hosting) is one fixed price per
-  // period, same as in NGN: no ranges, and nothing to "describe instead".
-  const unit = recurringUnitFor(service);
-  if (unit) return [`${fmt(floor)}${unit}`];
-
-  const tier1 = roundToNiceBudgetNumber(floor * (4 / 3));
-  const tier2 = roundToNiceBudgetNumber(floor * (10 / 3));
-  const tier3 = roundToNiceBudgetNumber(floor * 5);
-
-  return [
-    "Not sure yet",
-    `${fmt(floor)} – ${fmt(tier1)}`,
-    `${fmt(tier1)} – ${fmt(tier2)}`,
-    `${fmt(tier2)} – ${fmt(tier3)}`,
-    OTHER_BUDGET_OPTION,
-  ];
+/** An hour is gone when another call sits less than an hour away from it. */
+function isTaken(time: string, taken: string[]): boolean {
+  const minutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+  return taken.some((t) => Math.abs(minutes(t) - minutes(time)) < 60);
 }
 
-export function BookingForm() {
-  const [status, setStatus] = useState<Status>("idle");
-  const [error, setError] = useState<string | null>(null);
-  const [showSignup, setShowSignup] = useState(false);
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [uploadingFile, setUploadingFile] = useState(false);
-  const [serviceInterest, setServiceInterest] = useState("");
-  const [budgetRange, setBudgetRange] = useState("");
-  const [customBudgetText, setCustomBudgetText] = useState("");
-  const [customServiceText, setCustomServiceText] = useState("");
-  const [payCurrency, setPayCurrency] = useState<BookingCurrencyCode>("USD");
-  const [currencyTouched, setCurrencyTouched] = useState(false);
-  const formRef = useRef<HTMLFormElement>(null);
-  const pendingDataRef = useRef<Record<string, unknown> | null>(null);
-  const { isNigerian, rates } = useCurrency();
+type Problem = { field?: string; text: string };
 
-  // Defaults to NGN for a Nigerian visitor (once geo-IP resolves), USD for
-  // everyone else — same default logic as CurrencyContext, but this is the
-  // currency the client will actually PAY in at /pay/[id], not just a
-  // display preference, so it's only set until they've touched the picker
-  // themselves.
+/** The first thing still missing, in the order the form asks for it. */
+function firstProblem(d: Record<string, string>): Problem | null {
+  if (!d.serviceInterest) return { field: "serviceInterest", text: "Choose what you need, or “Not sure yet”." };
+  if (d.serviceInterest === OTHER_SERVICE_OPTION && (d.serviceOther ?? "").trim().length < 2)
+    return { field: "serviceOther", text: "Write what you would like built." };
+  if (!d.budgetRange) return { field: "budgetRange", text: "Choose a budget. “Other” lets you write your own." };
+  if (d.budgetRange === OTHER_BUDGET && !(d.budgetOther ?? "").trim())
+    return { field: "budgetOther", text: "Write the budget you have in mind." };
+  if (!d.day) return { field: "day", text: "Choose a day." };
+  if (d.day === ANOTHER_DAY && !d.otherDay) return { field: "otherDay", text: "Choose a day." };
+  if (!d.time) return { field: "time", text: "Choose a time." };
+  if (!d.meetingType) return { field: "meetingType", text: "Choose how we should meet." };
+  if ((d.fullName ?? "").trim().length < 2) return { field: "fullName", text: "Write your name." };
+  if (!/^\S+@\S+\.\S+$/.test((d.email ?? "").trim()))
+    return { field: "email", text: "Write your full email, like name@example.com." };
+  if (!d.termsAccepted) return { field: "termsAccepted", text: "Tick this to agree to the terms." };
+  return null;
+}
+
+const fullDay: Problem = { field: "day", text: "That day is fully booked. Pick another day." };
+
+export function BookingForm({
+  today,
+  groups,
+  nigerian,
+  rates,
+  start,
+}: {
+  /** Today in Nigeria, as 2026-12-25. */
+  today: string;
+  /** Package names under their headings. */
+  groups: { title: string; names: string[] }[];
+  nigerian: boolean;
+  rates: Record<string, number>;
+  /** What we already know: from the link they followed or their account. */
+  start: { service: string; notes: string; name: string; email: string };
+}) {
+  const { tx, language } = useLanguage();
+  const id = useId();
+  const form = useRef<HTMLFormElement>(null);
+  const waiting = useRef<Record<string, string> | null>(null);
+
+  const [service, setService] = useState(start.service);
+  const [currency, setCurrency] = useState<BookingCurrencyCode>(nigerian ? "NGN" : "USD");
+  const [budget, setBudget] = useState(() => onlyChoice(start.service, nigerian ? "NGN" : "USD"));
+  const [day, setDay] = useState("");
+  const [otherDay, setOtherDay] = useState("");
+  const [time, setTime] = useState("");
+  const [gone, setGone] = useState<{ day: string; full: boolean; taken: string[] }>({ day: "", full: false, taken: [] });
+  const [file, setFile] = useState<File | null>(null);
+  const [problem, setProblem] = useState<Problem | null>(null);
+  const [sending, setSending] = useState(false);
+  const [askAccount, setAskAccount] = useState<{ name: string; email: string } | null>(null);
+  const [booked, setBooked] = useState<{ when: string; email: string } | null>(null);
+
+  function onlyChoice(name: string, code: BookingCurrencyCode): string {
+    const options = budgetChoices(name, code, rates);
+    return options.length === 1 ? options[0] : "";
+  }
+
+  const budgets = budgetChoices(service, currency, rates);
+  const chosenDay = day === ANOTHER_DAY ? otherDay : day;
+  const known = gone.day === chosenDay ? gone : { full: false, taken: [] as string[] };
+
+  // Shows which hours are already taken on the chosen day.
   useEffect(() => {
-    if (!currencyTouched && isNigerian) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setPayCurrency("NGN");
-      // A budget already picked under the previous (non-NGN) currency
-      // won't be one of NGN's own option strings, so it has to be
-      // reset here too, not just the currency itself.
-      if (serviceInterest) {
-        const options = computeBudgetOptions(serviceInterest, "NGN", rates);
-        setBudgetRange(options.length === 1 ? options[0] : "");
-      }
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isNigerian, currencyTouched]);
+    if (!chosenDay) return;
+    let current = true;
+    fetch(`/api/booking?day=${chosenDay}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (current && data) setGone({ day: chosenDay, ...data });
+      })
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [chosenDay]);
 
-  // Picking a new package or a new currency always recomputes the budget
-  // options fresh and clears/reselects the amount, since the previous
-  // selection may no longer be valid (or may now be a single forced
-  // option) — see computeBudgetOptions above.
-  const budgetOptions = computeBudgetOptions(serviceInterest, payCurrency, rates);
-
-  // Rates load asynchronously after mount — if someone already had a
-  // non-NGN currency + package selected before that finished, the single
-  // real-price option above only becomes computable once `rates` arrives,
-  // so it's backfilled here rather than leaving the field stuck empty.
-  useEffect(() => {
-    if (!rates || payCurrency === "NGN" || !serviceInterest) return;
-    const options = computeBudgetOptions(serviceInterest, payCurrency, rates);
-    if (options.length === 1 && budgetRange !== options[0]) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setBudgetRange(options[0]);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rates, payCurrency, serviceInterest]);
-
-  function handleServiceChange(e: ChangeEvent<HTMLSelectElement>) {
-    const next = e.target.value;
-    setServiceInterest(next);
-    const options = computeBudgetOptions(next, payCurrency, rates);
-    // A single-option result (a recurring NGN rate, or any non-NGN
-    // currency) auto-selects — no reason to make someone click a dropdown
-    // with only one real choice in it.
-    setBudgetRange(options.length === 1 ? options[0] : "");
+  function show(found: Problem) {
+    setProblem(found);
+    if (found.field) form.current?.querySelector<HTMLElement>(`[name="${found.field}"]`)?.focus();
   }
 
-  function handleCurrencyChange(e: ChangeEvent<HTMLSelectElement>) {
-    setCurrencyTouched(true);
-    const next = e.target.value as BookingCurrencyCode;
-    setPayCurrency(next);
-    const options = computeBudgetOptions(serviceInterest, next, rates);
-    setBudgetRange(options.length === 1 ? options[0] : "");
-  }
-
-  function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
-    setSelectedFile(e.target.files?.[0] ?? null);
-  }
-
-  // Runs after a booking is genuinely created, this is the piece that
-  // makes attaching a file to a brand-new booking possible at all, the
-  // booking doesn't exist yet at the moment someone picks a file, so the
-  // actual upload has to happen right after the ID comes back, not
-  // alongside the form fields themselves.
-  async function attachFileToBooking(bookingId: string, file: File) {
-    setUploadingFile(true);
+  async function send(booking: Record<string, string>) {
+    setSending(true);
+    setProblem(null);
     try {
-      const sigRes = await fetch("/api/cloudinary/sign-client-upload", { method: "POST" });
-      const sigJson = await sigRes.json();
-      if (!sigRes.ok) throw new Error(sigJson.error ?? "Could not prepare the upload.");
-
-      const { signature, timestamp, apiKey, cloudName, folder } = sigJson;
-
-      const uploadData = new FormData();
-      uploadData.append("file", file);
-      uploadData.append("api_key", apiKey);
-      uploadData.append("timestamp", String(timestamp));
-      uploadData.append("signature", signature);
-      uploadData.append("folder", folder);
-
-      const uploadRes = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/auto/upload`, {
+      const res = await fetch("/api/booking", {
         method: "POST",
-        body: uploadData,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(booking),
       });
-      const uploadJson = await uploadRes.json();
-      if (!uploadRes.ok) throw new Error(uploadJson.error?.message ?? "Upload failed.");
-
-      const attachData = new FormData();
-      attachData.set("bookingId", bookingId);
-      attachData.set("url", uploadJson.secure_url);
-      attachData.set("fileName", file.name);
-      await uploadBookingFile(attachData);
+      const answer = (await res.json().catch(() => ({}))) as { error?: string; field?: string; bookingId?: string };
+      if (res.status === 401) {
+        waiting.current = booking;
+        setAskAccount({ name: booking.fullName, email: booking.email });
+      } else if (!res.ok) {
+        show({ text: answer.error ?? "That did not go through. Try again, or message us on WhatsApp.", field: answer.field });
+      } else {
+        // The booking is made. A file that fails to upload can be added later from their page.
+        if (file && answer.bookingId) await attachToBooking(answer.bookingId, file).catch(() => {});
+        setBooked({ when: booking.scheduledFor, email: booking.email });
+      }
     } catch {
-      // The booking itself already succeeded, a failed attachment
-      // shouldn't be reported as the whole request failing, the person
-      // can always add the file afterward from their dashboard.
-    } finally {
-      setUploadingFile(false);
+      show({ text: "No connection. Check your internet and try again." });
     }
+    setSending(false);
   }
 
-  async function submitBooking(data: Record<string, unknown>) {
-    const res = await fetch("/api/booking", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(data),
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const d = Object.fromEntries(new FormData(event.currentTarget)) as Record<string, string>;
+    const found = firstProblem(d) ?? (known.full ? fullDay : null);
+    if (found) return show(found);
+    void send({
+      fullName: d.fullName.trim(),
+      email: d.email.trim(),
+      serviceInterest: d.serviceInterest === OTHER_SERVICE_OPTION ? d.serviceOther.trim() : d.serviceInterest,
+      budgetRange: d.budgetRange === OTHER_BUDGET ? d.budgetOther.trim() : d.budgetRange,
+      currency: d.currency,
+      meetingType: d.meetingType,
+      scheduledFor: `${chosenDay}T${d.time}:00Z`,
+      notes: d.notes.trim(),
+      website: d.website,
+      termsAccepted: d.termsAccepted,
     });
-    const json = await res.json();
-    if (res.status === 401) {
-      // Not signed in: hold what they typed and show the signup pop-up
-      // instead of just an error, so they don't lose their place.
-      pendingDataRef.current = data;
-      setShowSignup(true);
-      setStatus("idle");
-      return;
-    }
-    if (!res.ok) throw new Error(json.error ?? "Something went wrong.");
-
-    if (selectedFile && json.bookingId) {
-      await attachFileToBooking(json.bookingId, selectedFile);
-    }
-
-    setStatus("success");
-    formRef.current?.reset();
-    setSelectedFile(null);
   }
 
-  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    setStatus("submitting");
-    setError(null);
-
-    const data = Object.fromEntries(new FormData(e.currentTarget).entries());
-    // The select submits the sentinel label itself (it's the field's real
-    // `name="budgetRange"` value) — swap in what they actually typed so
-    // the server, admin view, and emails all see a real number/description,
-    // never the placeholder text.
-    if (data.budgetRange === OTHER_BUDGET_OPTION) {
-      data.budgetRange = customBudgetText.trim();
-    }
-    // Same for "Something else": save what they wrote as the project.
-    if (data.serviceInterest === OTHER_SERVICE_OPTION) {
-      data.serviceInterest = customServiceText.trim();
-    }
-
-    try {
-      await submitBooking(data);
-    } catch (err) {
-      setStatus("error");
-      setError(err instanceof Error ? err.message : "Something went wrong.");
-    }
-  }
-
-  async function handleSignupSuccess() {
-    setShowSignup(false);
-    if (!pendingDataRef.current) return;
-    setStatus("submitting");
-    try {
-      await submitBooking(pendingDataRef.current);
-    } catch (err) {
-      setStatus("error");
-      setError(err instanceof Error ? err.message : "Something went wrong.");
-    }
-  }
-
-  if (status === "success") {
+  if (booked) {
     return (
-      <div className="glass flex flex-col items-center gap-3 rounded-2xl p-10 text-center">
-        <CheckCircle2 className="text-[var(--color-brass)]" size={32} />
-        <p className="font-[family-name:var(--font-display)] text-xl font-medium">
-          Request received.
+      <SentPanel title={tx("Your call is requested")}>
+        <p className="mt-2 text-lg">{tx("{when}, Nigerian time.", { when: callTime(booked.when, "long", localeOf(language)) })}</p>
+        <p className="mt-2 text-lg text-muted">
+          {tx("We confirm it by email to {email} within one business day.", { email: booked.email })}
         </p>
-        <p className="text-sm text-[var(--color-slate)]">
-          Check your email for confirmation, we&apos;ll follow up within one business day
-          to lock in the exact time.
-        </p>
-      </div>
+        <div className="mt-7 flex flex-wrap gap-3">
+          <Link href="/dashboard" className="btn btn-action">
+            {tx("Open your page")}
+          </Link>
+          <WhatsAppLink className="btn btn-line" message="Hello NOBS AGENT, I just booked a call." />
+        </div>
+      </SentPanel>
     );
   }
 
+  const field = (name: string) => ({
+    id: `${id}-${name}`,
+    name,
+    className: "input",
+    ...(problem?.field === name ? { "aria-invalid": true, "aria-describedby": `${id}-problem` } : {}),
+  });
+  const note = (...names: string[]) =>
+    problem?.field && names.includes(problem.field) ? (
+      <p id={`${id}-problem`} role="alert" className="mt-2 font-semibold text-bad">
+        {tx(problem.text)}
+      </p>
+    ) : null;
+  const label = (name: string, text: string) => (
+    <label className="field-label" htmlFor={`${id}-${name}`}>
+      {tx(text)}
+    </label>
+  );
+
   return (
     <>
-    <SignupPromptModal
-      open={showSignup}
-      onClose={() => setShowSignup(false)}
-      onSuccess={handleSignupSuccess}
-    />
-    <form ref={formRef} onSubmit={handleSubmit} className="glass space-y-5 rounded-2xl p-8">
-      <div className="grid gap-5 sm:grid-cols-2">
-        <div>
-          <label
-            htmlFor="booking-fullName"
-            className="mb-1.5 block text-xs font-medium text-[var(--color-slate)]"
-          >
-            Full name
-          </label>
-          <input
-            id="booking-fullName"
-            name="fullName"
-            required
-            minLength={2}
-            maxLength={100}
-            className="w-full rounded-lg border border-white/10 bg-white/5 px-4 py-3 text-sm outline-none transition focus:border-[var(--color-brass)]"
-          />
-        </div>
-        <div>
-          <label
-            htmlFor="booking-email"
-            className="mb-1.5 block text-xs font-medium text-[var(--color-slate)]"
-          >
-            Email
-          </label>
-          <input
-            id="booking-email"
-            name="email"
-            type="email"
-            required
-            className="w-full rounded-lg border border-white/10 bg-white/5 px-4 py-3 text-sm outline-none transition focus:border-[var(--color-brass)]"
-          />
-        </div>
-      </div>
-
-      <div>
-        <label
-          htmlFor="booking-serviceInterest"
-          className="mb-1.5 block text-xs font-medium text-[var(--color-slate)]"
-        >
-          What are you looking to build?
-        </label>
-        <select
-          id="booking-serviceInterest"
-          name="serviceInterest"
-          required
-          value={serviceInterest}
-          onChange={handleServiceChange}
-          className="w-full rounded-lg border border-white/10 bg-white/5 px-4 py-3 text-sm outline-none transition focus:border-[var(--color-brass)]"
-        >
-          <option value="" disabled>
-            Select one
-          </option>
-          {services
-            .filter((s) => !AI_AUTOMATION_SERVICE_NAMES.includes(s))
-            .map((s) => (
-              <option key={s} value={s} className="bg-[var(--color-ink)]">
-                {s}
-              </option>
-            ))}
-          <optgroup label="AI Automation" className="bg-[var(--color-ink)]">
-            {AI_AUTOMATION_SERVICE_NAMES.map((s) => (
-              <option key={s} value={s} className="bg-[var(--color-ink)]">
-                {s}
-              </option>
-            ))}
-          </optgroup>
-          <option value={OTHER_SERVICE_OPTION} className="bg-[var(--color-ink)]">
-            {OTHER_SERVICE_OPTION}
-          </option>
-        </select>
-        {serviceInterest === OTHER_SERVICE_OPTION && (
-          <input
-            type="text"
-            required
-            minLength={2}
-            maxLength={150}
-            autoFocus
-            value={customServiceText}
-            onChange={(e) => setCustomServiceText(e.target.value)}
-            placeholder="Tell us what you would like to build"
-            aria-label="What would you like to build?"
-            className="mt-2 w-full rounded-lg border border-white/10 bg-white/5 px-4 py-3 text-sm outline-none transition focus:border-[var(--color-brass)]"
-          />
-        )}
-      </div>
-
-      <div>
-        <label
-          htmlFor="booking-currency"
-          className="mb-1.5 block text-xs font-medium text-[var(--color-slate)]"
-        >
-          Currency, where are you paying from?
-        </label>
-        <select
-          id="booking-currency"
-          name="currency"
-          required
-          value={payCurrency}
-          onChange={handleCurrencyChange}
-          className="w-full rounded-lg border border-white/10 bg-white/5 px-4 py-3 text-sm outline-none transition focus:border-[var(--color-brass)]"
-        >
-          {BOOKING_CURRENCIES.map((c) => (
-            <option key={c.code} value={c.code} className="bg-[var(--color-ink)]">
-              {c.code} — {c.name}
-            </option>
-          ))}
-        </select>
-        <p className="mt-1.5 text-xs text-[var(--color-slate)]">
-          {payCurrency === "NGN"
-            ? "You'll pay in Naira via Paystack."
-            : "You'll pay in this currency directly, via Flutterwave."}
-        </p>
-      </div>
-
-      <div className="grid gap-5 sm:grid-cols-2">
-        <div>
-          <label
-            htmlFor="booking-budgetRange"
-            className="mb-1.5 block text-xs font-medium text-[var(--color-slate)]"
-          >
-            Budget
-          </label>
-          <select
-            id="booking-budgetRange"
-            name="budgetRange"
-            required
-            disabled={!serviceInterest}
-            value={budgetRange}
-            onChange={(e) => setBudgetRange(e.target.value)}
-            className="w-full rounded-lg border border-white/10 bg-white/5 px-4 py-3 text-sm outline-none transition focus:border-[var(--color-brass)] disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <option value="" disabled>
-              {!serviceInterest
-                ? "Pick a package first"
-                : budgetOptions.length === 0 && payCurrency !== "NGN"
-                  ? "Loading price…"
-                  : "Select one"}
-            </option>
-            {budgetOptions.map((b) => (
-              <option key={b} value={b} className="bg-[var(--color-ink)]">
-                {b}
-              </option>
-            ))}
-          </select>
-          {budgetRange === OTHER_BUDGET_OPTION && (
-            <input
-              type="text"
-              required
-              minLength={1}
-              maxLength={50}
-              autoFocus
-              value={customBudgetText}
-              onChange={(e) => setCustomBudgetText(e.target.value)}
-              placeholder="What's your budget?"
-              aria-label="What's your budget?"
-              className="mt-2 w-full rounded-lg border border-white/10 bg-white/5 px-4 py-3 text-sm outline-none transition focus:border-[var(--color-brass)]"
-            />
-          )}
-          {serviceInterest && payCurrency === "NGN" && budgetOptions.length > 1 && budgetRange !== OTHER_BUDGET_OPTION && (
-            <p className="mt-1.5 text-xs text-[var(--color-slate)]">
-              These ranges reflect this package&apos;s real starting price — not sure which fits? Pick &quot;Other&quot; and tell us.
-            </p>
-          )}
-          {serviceInterest && payCurrency !== "NGN" && budgetOptions.length > 1 && internationalFloorPrices[serviceInterest] !== undefined && budgetRange !== OTHER_BUDGET_OPTION && (
-            <p className="mt-1.5 text-xs text-[var(--color-slate)]">
-              Starts at this package&apos;s real floor price outside Nigeria — pick a higher range, or &quot;Other&quot;, if you&apos;d like more scope discussed on the call.
-            </p>
-          )}
-        </div>
-        <div>
-          <label
-            htmlFor="booking-meetingType"
-            className="mb-1.5 block text-xs font-medium text-[var(--color-slate)]"
-          >
-            Meeting type
-          </label>
-          <select
-            id="booking-meetingType"
-            name="meetingType"
-            required
-            defaultValue=""
-            className="w-full rounded-lg border border-white/10 bg-white/5 px-4 py-3 text-sm outline-none transition focus:border-[var(--color-brass)]"
-          >
-            <option value="" disabled>
-              Select one
-            </option>
-            <option value="video" className="bg-[var(--color-ink)]">Video call</option>
-            <option value="phone" className="bg-[var(--color-ink)]">Phone call</option>
-            <option value="in-person" className="bg-[var(--color-ink)]">In person (Kaduna)</option>
-          </select>
-        </div>
-      </div>
-
-      <div>
-        <label
-          htmlFor="booking-scheduledFor"
-          className="mb-1.5 block text-xs font-medium text-[var(--color-slate)]"
-        >
-          Preferred date & time
-        </label>
-        <input
-          id="booking-scheduledFor"
-          name="scheduledFor"
-          type="datetime-local"
-          required
-          className="w-full rounded-lg border border-white/10 bg-white/5 px-4 py-3 text-sm outline-none transition focus:border-[var(--color-brass)]"
-        />
-      </div>
-
-      <div>
-        <label
-          htmlFor="booking-file"
-          className="mb-1.5 block text-xs font-medium text-[var(--color-slate)]"
-        >
-          Attach a file, photo, or video (optional)
-        </label>
-        {selectedFile ? (
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-brass)]/40 bg-[var(--color-brass)]/10 px-3 py-1.5 text-xs">
-            <Paperclip size={13} className="text-[var(--color-brass)]" />
-            {selectedFile.name.length > 30 ? `${selectedFile.name.slice(0, 30)}...` : selectedFile.name}
-            <button
-              type="button"
-              onClick={() => setSelectedFile(null)}
-              aria-label="Remove attachment"
-              className="text-[var(--color-slate)] hover:text-red-400"
+      <form ref={form} onSubmit={submit} noValidate className="on-paper grid gap-8 rounded-3xl p-5 sm:p-8">
+        <Part title={tx("What you need")}>
+          <div>
+            {label("serviceInterest", "What should we build?")}
+            <select
+              {...field("serviceInterest")}
+              value={service}
+              onChange={(e) => {
+                setService(e.target.value);
+                setBudget(onlyChoice(e.target.value, currency));
+              }}
             >
-              <X size={12} />
-            </button>
-          </span>
-        ) : (
-          <label
-            htmlFor="booking-file"
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--color-line)] px-3 py-1.5 text-xs transition hover:border-[var(--color-brass)]"
-          >
-            <Paperclip size={13} />
-            Choose a file
-            <input id="booking-file" type="file" className="hidden" onChange={handleFileChange} />
-          </label>
-        )}
-      </div>
+              <option value="" disabled>
+                {tx("Choose one")}
+              </option>
+              <option value="Not sure yet">{tx("Not sure yet")}</option>
+              {groups.map((group) => (
+                <optgroup key={group.title} label={tx(group.title)}>
+                  {group.names.map((name) => (
+                    <option key={name} value={name}>
+                      {tx(name)}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+              <optgroup label={tx("AI Automation")}>
+                {AI_AUTOMATION_SERVICE_NAMES.map((name) => (
+                  <option key={name}>{name}</option>
+                ))}
+              </optgroup>
+              <option value={OTHER_SERVICE_OPTION}>{tx("Something else, I’ll describe it")}</option>
+            </select>
+            {service === OTHER_SERVICE_OPTION && (
+              <input
+                {...field("serviceOther")}
+                className="input mt-2.5"
+                maxLength={150}
+                aria-label={tx("What would you like built?")}
+                placeholder={tx("What would you like built?")}
+              />
+            )}
+            {note("serviceInterest", "serviceOther")}
+          </div>
+          <div className="grid gap-4 sm:grid-cols-[1.35fr_1fr]">
+            <div>
+              {label("budgetRange", "Your budget")}
+              <select {...field("budgetRange")} value={budget} onChange={(e) => setBudget(e.target.value)} disabled={!service}>
+                <option value="" disabled>
+                  {service ? tx("Choose one") : tx("First choose what you need")}
+                </option>
+                {budgets.map((choice) => (
+                  <option key={choice} value={choice}>
+                    {tx(choice)}
+                  </option>
+                ))}
+              </select>
+              {budget === OTHER_BUDGET && (
+                <input
+                  {...field("budgetOther")}
+                  className="input mt-2.5"
+                  maxLength={50}
+                  aria-label={tx("Your budget")}
+                  placeholder={tx("The amount you have in mind")}
+                />
+              )}
+              {note("budgetRange", "budgetOther")}
+            </div>
+            <div>
+              {label("currency", "Paying in")}
+              <select
+                {...field("currency")}
+                value={currency}
+                onChange={(e) => {
+                  const next = e.target.value as BookingCurrencyCode;
+                  setCurrency(next);
+                  setBudget(onlyChoice(service, next));
+                }}
+              >
+                {BOOKING_CURRENCIES.map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        </Part>
 
-      <div>
-        <label
-          htmlFor="booking-notes"
-          className="mb-1.5 block text-xs font-medium text-[var(--color-slate)]"
-        >
-          Anything I should know beforehand? (optional)
-        </label>
-        <textarea
-          id="booking-notes"
-          name="notes"
-          maxLength={3000}
-          rows={4}
-          className="w-full rounded-lg border border-white/10 bg-white/5 px-4 py-3 text-sm outline-none transition focus:border-[var(--color-brass)]"
-          placeholder="Project brief, current pain points, links to anything relevant."
-        />
-      </div>
+        <Part title={tx("When we talk")}>
+          <fieldset className="min-w-0">
+            <legend className="field-label">{tx("Day")}</legend>
+            <div className="scrollbar-none -mx-5 flex gap-2 overflow-x-auto px-5 py-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
+              {daysAfter(today, DAYS_SHOWN).map((value) => (
+                <DayTile key={value} value={value} language={language} checked={day === value} onPick={setDay} />
+              ))}
+              <label className={`${tile} justify-center px-4 font-semibold whitespace-nowrap`}>
+                <input
+                  type="radio"
+                  name="day"
+                  value={ANOTHER_DAY}
+                  checked={day === ANOTHER_DAY}
+                  onChange={() => setDay(ANOTHER_DAY)}
+                  className="sr-only"
+                />
+                {tx("Another day")}
+              </label>
+            </div>
+            {day === ANOTHER_DAY && (
+              <input
+                {...field("otherDay")}
+                type="date"
+                className="input mt-2.5 sm:max-w-64"
+                min={daysAfter(today, 1)[0]}
+                value={otherDay}
+                onChange={(e) => setOtherDay(e.target.value)}
+                aria-label={tx("Day")}
+              />
+            )}
+            {note("day", "otherDay") ??
+              (known.full && <p className="mt-2 font-semibold text-bad">{tx(fullDay.text)}</p>)}
+          </fieldset>
 
-      <input type="text" name="website" tabIndex={-1} autoComplete="off" className="hidden" aria-hidden="true" />
+          <div>
+            {label("time", "Time, in Nigeria")}
+            <select {...field("time")} value={time} onChange={(e) => setTime(e.target.value)}>
+              <option value="" disabled>
+                {tx("Choose one")}
+              </option>
+              {hours.map((part) => (
+                <optgroup key={part.title} label={tx(part.title)}>
+                  {part.times.map(clock).map((value) => {
+                    const taken = isTaken(value, known.taken);
+                    const shown = hourIn(language, value);
+                    return (
+                      <option key={value} value={value} disabled={taken}>
+                        {taken ? tx("{time}, taken", { time: shown }) : shown}
+                      </option>
+                    );
+                  })}
+                </optgroup>
+              ))}
+            </select>
+            {note("time")}
+            <AbroadTime day={chosenDay} time={time} language={language} />
+          </div>
 
-      <TermsPanel />
+          <fieldset className="min-w-0">
+            <legend className="field-label">{tx("How we meet")}</legend>
+            <div className="flex flex-wrap gap-2">
+              {meetings.map((m) => (
+                <label key={m.value} className="chip relative cursor-pointer">
+                  <input type="radio" name="meetingType" value={m.value} className="sr-only" />
+                  {tx(m.label)}
+                </label>
+              ))}
+            </div>
+            {note("meetingType")}
+          </fieldset>
+        </Part>
 
-      <label className="flex items-start gap-2.5 text-xs text-[var(--color-slate)]">
-        <input
-          type="checkbox"
-          name="termsAccepted"
-          required
-          className="mt-0.5 h-4 w-4 shrink-0 rounded border-white/20 bg-white/5 accent-[var(--color-brass)]"
-        />
-        <span>
-          I agree to the{" "}
-          <a href="/terms" target="_blank" rel="noopener noreferrer" className="text-[var(--color-brass)] underline underline-offset-4">
-            Terms and Conditions
-          </a>
-          . A booking can&apos;t be submitted without this.
-        </span>
-      </label>
+        <Part title={tx("About you")}>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              {label("fullName", "Your name")}
+              <input {...field("fullName")} defaultValue={start.name} autoComplete="name" maxLength={100} />
+              {note("fullName")}
+            </div>
+            <div>
+              {label("email", "Your email")}
+              <input {...field("email")} defaultValue={start.email} type="email" inputMode="email" autoComplete="email" />
+              {note("email")}
+            </div>
+          </div>
 
-      {error && <p className="text-sm text-red-400">{error}</p>}
+          <details className="group rounded-xl border-[1.5px] border-line" open={Boolean(start.notes)}>
+            <summary className="flex min-h-13 list-none items-center justify-between gap-3 px-4 py-2 font-semibold [&::-webkit-details-marker]:hidden">
+              {tx("Add a note or a file (optional)")}
+              <ChevronDown size={20} aria-hidden="true" className="shrink-0 transition-transform group-open:rotate-180" />
+            </summary>
+            <div className="grid gap-4 px-4 pt-1 pb-4">
+              <div>
+                {label("notes", "Anything we should know first")}
+                <textarea
+                  {...field("notes")}
+                  rows={4}
+                  maxLength={3000}
+                  defaultValue={start.notes}
+                  placeholder={tx("How it works today, what gives you stress, links we should look at.")}
+                />
+              </div>
+              {file ? (
+                <p className="flex items-center gap-2 font-semibold">
+                  <Paperclip size={18} aria-hidden="true" className="shrink-0" />
+                  <span className="min-w-0 truncate">{file.name}</span>
+                  <button
+                    type="button"
+                    onClick={() => setFile(null)}
+                    aria-label={tx("Remove the file")}
+                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg"
+                  >
+                    <X size={18} aria-hidden="true" />
+                  </button>
+                </p>
+              ) : (
+                <label className="btn btn-line btn-sm relative cursor-pointer justify-self-start has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent">
+                  <Paperclip size={18} aria-hidden="true" />
+                  {tx("Choose a file")}
+                  <input type="file" className="sr-only" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+                </label>
+              )}
+            </div>
+          </details>
+        </Part>
 
-      <button
-        type="submit"
-        disabled={status === "submitting" || uploadingFile}
-        className="inline-flex items-center gap-2 rounded-full bg-[var(--color-brass)] px-6 py-3 text-sm font-medium text-[var(--color-ink)] transition hover:opacity-90 disabled:opacity-60"
-      >
-        {(status === "submitting" || uploadingFile) && <Loader2 size={16} className="animate-spin" />}
-        {status === "submitting" ? "Sending…" : uploadingFile ? "Uploading attachment…" : "Request consultation"}
-      </button>
-    </form>
+        <div className="grid gap-4">
+          <div>
+            <label className="flex items-start gap-3">
+              <input
+                type="checkbox"
+                name="termsAccepted"
+                className="mt-0.5 h-6 w-6 shrink-0 accent-accent"
+                {...(problem?.field === "termsAccepted" ? { "aria-invalid": true, "aria-describedby": `${id}-problem` } : {})}
+              />
+              <span>{tx("I agree to the terms. Booking a call costs nothing.")}</span>
+            </label>
+            {note("termsAccepted")}
+          </div>
+          <TermsPanel />
+          <input type="text" name="website" tabIndex={-1} autoComplete="off" className="hidden" aria-hidden="true" />
+          {problem && !problem.field && (
+            <p role="alert" className="font-semibold text-bad">
+              {tx(problem.text)}
+            </p>
+          )}
+          <button type="submit" disabled={sending} className="btn btn-action">
+            {sending ? tx("Sending") : tx("Book the call")}
+          </button>
+        </div>
+      </form>
+
+      <AccountModal
+        person={askAccount}
+        onClose={() => setAskAccount(null)}
+        onReady={() => {
+          setAskAccount(null);
+          if (waiting.current) void send(waiting.current);
+        }}
+      />
     </>
   );
+}
+
+function Part({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="grid gap-4">
+      <h2 className="text-xl font-bold">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+const tile =
+  "relative flex min-h-[5.25rem] min-w-[4.25rem] shrink-0 cursor-pointer flex-col items-center rounded-xl py-2 shadow-[inset_0_0_0_1.5px_var(--color-edge)] has-checked:bg-(--chip-on) has-checked:text-(--chip-on-text) has-checked:shadow-none has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent";
+
+function DayTile({
+  value,
+  language,
+  checked,
+  onPick,
+}: {
+  value: string;
+  language: string;
+  checked: boolean;
+  onPick: (day: string) => void;
+}) {
+  const date = new Date(`${value}T00:00:00Z`);
+  const part = (options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat(localeOf(language), { ...options, timeZone: "UTC" }).format(date);
+  return (
+    <label className={tile}>
+      <input
+        type="radio"
+        name="day"
+        value={value}
+        checked={checked}
+        onChange={() => onPick(value)}
+        aria-label={part({ weekday: "long", day: "numeric", month: "long" })}
+        className="sr-only"
+      />
+      <span className="text-[0.9375rem]">{part({ weekday: "short" })}</span>
+      <span className="font-display text-[1.625rem] leading-tight">{date.getUTCDate()}</span>
+      <span className="text-[0.9375rem]">{part({ month: "short" })}</span>
+    </label>
+  );
+}
+
+function hourIn(language: string, time: string): string {
+  return new Intl.DateTimeFormat(localeOf(language), {
+    ...clockIn(localeOf(language)),
+    timeZone: "UTC",
+  }).format(new Date(`2026-01-01T${time}:00Z`));
+}
+
+/** For people outside Nigeria: the same moment on their own clock. */
+function AbroadTime({ day, time, language }: { day: string; time: string; language: string }) {
+  const { tx } = useLanguage();
+  if (!day || !time) return null;
+  const moment = momentOf(day, time);
+  // Minutes behind UTC. Nigeria is one hour ahead of it.
+  if (moment.getTimezoneOffset() === -60) return null;
+  const local = new Intl.DateTimeFormat(localeOf(language), {
+    weekday: "long",
+    ...clockIn(localeOf(language)),
+  }).format(moment);
+  return <p className="mt-2 text-muted">{tx("Where you are, that is {time}.", { time: local })}</p>;
 }

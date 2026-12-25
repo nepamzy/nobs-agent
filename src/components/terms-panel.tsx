@@ -1,33 +1,33 @@
-import { TERMS_SECTIONS, TERMS_INTRO, TERMS_VERSION_DATE } from "@/lib/terms-content";
+import { ChevronDown } from "lucide-react";
+import { T } from "@/lib/i18n/language-context";
+import { TERMS_INTRO, TERMS_SECTIONS, TERMS_VERSION_DATE } from "@/lib/terms-content";
 
-// Shown directly beneath every booking form, above the "I agree" checkbox
-// that gates submission. Purely presentational (no hooks, works in both a
-// server component like the new-project form and a client component like
-// BookingForm) — the full legal text, not a summary, since this is what
-// the Client is actually agreeing to. Not translated: the live-translated
-// copy lives at /terms for anyone who wants to read it in another language
-// first; what gets ticked here is the authoritative English text.
+// The full terms, under every booking form. Always in English: this is the
+// text people agree to. The /terms page has it in other languages.
 export function TermsPanel() {
   return (
-    <details className="glass rounded-xl border border-[var(--color-line)] p-4">
-      <summary className="cursor-pointer text-sm font-medium text-[var(--color-paper)]">
-        Read the Terms and Conditions
+    <details className="group rounded-xl border-[1.5px] border-line">
+      <summary className="flex min-h-13 list-none items-center justify-between gap-3 px-4 py-2 font-semibold [&::-webkit-details-marker]:hidden">
+        <T>Read the terms</T>
+        <ChevronDown size={20} aria-hidden="true" className="shrink-0 transition-transform group-open:rotate-180" />
       </summary>
-      <div className="mt-4 max-h-72 space-y-4 overflow-y-auto pr-2 text-xs leading-relaxed text-[var(--color-slate)]">
-        {TERMS_INTRO.map((p, i) => (
-          <p key={`intro-${i}`}>{p}</p>
+      <div tabIndex={0} lang="en" dir="ltr" className="max-h-80 space-y-4 overflow-y-auto border-t border-line px-4 py-4 text-muted">
+        {TERMS_INTRO.map((text) => (
+          <p key={text}>{text}</p>
         ))}
         {TERMS_SECTIONS.map((section) => (
           <div key={section.number}>
-            <p className="mb-1 font-medium text-[var(--color-paper)]">
+            <p className="font-bold text-fg">
               {section.number}. {section.title}
             </p>
-            {section.paragraphs.map((p, i) => (
-              <p key={i}>{p}</p>
+            {section.paragraphs.map((text) => (
+              <p key={text} className="mt-1">
+                {text}
+              </p>
             ))}
           </div>
         ))}
-        <p className="text-[var(--color-slate)]/70">Version dated {TERMS_VERSION_DATE}.</p>
+        <p>Version dated {TERMS_VERSION_DATE}.</p>
       </div>
     </details>
   );

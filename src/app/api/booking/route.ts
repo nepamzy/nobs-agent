@@ -4,9 +4,9 @@ import { rateLimit } from "@/lib/rate-limit";
 import { prisma } from "@/lib/prisma";
 import { sendBrevoEmail } from "@/lib/brevo";
 import { buildBookingEmail } from "@/lib/booking-emails";
-import { esc } from "@/lib/email-layout";
+import { contactEmail, siteBase } from "@/lib/email-layout";
 import { auth } from "@/auth";
-import { checkBookingAvailability } from "@/lib/booking-availability";
+import { checkBookingAvailability, takenTimes } from "@/lib/booking-availability";
 import { notifyAdminsPush } from "@/lib/push";
 import { sendToFlowmint } from "@/lib/flowmint";
 import { createBookingCalendarEvent } from "@/lib/google-calendar";
@@ -17,6 +17,10 @@ import {
   AI_BUDGET_OPTION,
 } from "@/lib/booking-budget-options";
 import { BOOKING_CURRENCY_CODES } from "@/lib/booking-currencies";
+import { callTime } from "@/lib/nigeria-time";
+import { meetingName } from "@/lib/portal-words";
+import { notifyStudio } from "@/lib/studio-email";
+import type { Booking } from "@prisma/client";
 
 const bookingSchema = z
   .object({
@@ -27,21 +31,21 @@ const bookingSchema = z
     currency: z.enum(BOOKING_CURRENCY_CODES).default("NGN"),
     meetingType: z.enum(["video", "phone", "in-person"]),
     scheduledFor: z.string().refine((v) => !Number.isNaN(Date.parse(v)), {
-      message: "Please choose a valid date and time.",
+      message: "Choose a day.",
     }),
     notes: z.string().trim().max(3000).optional().or(z.literal("")),
     website: z.string().max(0).optional().or(z.literal("")), // honeypot
     // Checkbox is `required` in the UI, but that only stops the browser form
     // — enforced again here so hitting this API directly can't skip it, same
     // reasoning as the auth check below.
-    termsAccepted: z.literal("on", "You must agree to the Terms and Conditions."),
+    termsAccepted: z.literal("on", "Tick this to agree to the terms."),
   })
   // AI Automation is never priced on the form, in any currency — the only
   // accepted budget is the "find out during your scoping call" option.
   .refine(
     (data) => !isAiAutomationService(data.serviceInterest) || data.budgetRange === AI_BUDGET_OPTION,
     {
-      message: "That budget doesn't match the selected package. Please pick again.",
+      message: "Choose a budget. “Other” lets you write your own.",
       path: ["budgetRange"],
     }
   )
@@ -69,10 +73,109 @@ const bookingSchema = z
       return budgetOptionsForService(data.serviceInterest).includes(data.budgetRange);
     },
     {
-      message: "That budget doesn't match the selected package. Please pick again.",
+      message: "Choose a budget. “Other” lets you write your own.",
       path: ["budgetRange"],
     }
   );
+
+/** Which times on a day are gone, so the form can show it before anyone fills it in. */
+export async function GET(req: NextRequest) {
+  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
+  if (!rateLimit(`booking-times:${ip}`, 40, 60_000).success) {
+    return NextResponse.json({ full: false, taken: [] }, { status: 429 });
+  }
+  const day = req.nextUrl.searchParams.get("day") ?? "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || Number.isNaN(Date.parse(day))) {
+    return NextResponse.json({ full: false, taken: [] }, { status: 400 });
+  }
+  try {
+    return NextResponse.json(await takenTimes(day));
+  } catch (err) {
+    console.error("[booking] could not read the taken times", err);
+    return NextResponse.json({ full: false, taken: [] }, { status: 500 });
+  }
+}
+
+/**
+ * The calendar, FLOWMINT, our phones and the emails. The booking is saved and
+ * the visitor has their answer by the time this runs, so each part may fail on
+ * its own without anyone being told that the booking did.
+ */
+async function tellEveryone(booking: Booking) {
+  const { fullName, email, serviceInterest, budgetRange, meetingType, scheduledFor, notes } = booking;
+  const adminPage = `/admin/bookings/${booking.id}`;
+
+  const calendar = async () => {
+    const calendarEventId = await createBookingCalendarEvent({
+      fullName,
+      email,
+      serviceInterest,
+      meetingType,
+      scheduledFor,
+      notes: notes ?? undefined,
+    });
+    if (calendarEventId) await prisma.booking.update({ where: { id: booking.id }, data: { calendarEventId } });
+  };
+
+  const confirmation = async () => {
+    if (!process.env.BREVO_API_KEY) return;
+    const mail = buildBookingEmail({
+      bookingId: booking.id,
+      name: fullName,
+      email,
+      serviceInterest,
+      budgetRange,
+      meetingType,
+      scheduledFor,
+      notes,
+      bookedBy: "client",
+      pageUrl: `${siteBase()}/dashboard`,
+    });
+    await sendBrevoEmail({
+      to: [{ email, name: fullName }],
+      subject: mail.subject,
+      htmlContent: mail.html,
+      textContent: mail.text,
+      replyTo: contactEmail(),
+    });
+  };
+
+  const jobs = await Promise.allSettled([
+    calendar(),
+    confirmation(),
+    sendToFlowmint("form_submitted", {
+      form: "booking",
+      bookingId: booking.id,
+      name: fullName,
+      email,
+      service: serviceInterest,
+      budget: budgetRange,
+      meetingType,
+      scheduledFor: scheduledFor.toISOString(),
+      notes,
+    }),
+    notifyAdminsPush({
+      title: "New booking",
+      body: `${fullName} wants ${serviceInterest}, ${callTime(scheduledFor, "short")}`,
+      url: adminPage,
+    }),
+    notifyStudio({
+      subject: `New booking: ${fullName}`,
+      message: notes,
+      rows: [
+        ["Name", fullName],
+        ["Email", email],
+        ["Service", serviceInterest],
+        ["Budget", budgetRange],
+        ["Meeting", meetingName[meetingType] ?? meetingType],
+        ["Time", `${callTime(scheduledFor)}, Nigerian time`],
+      ],
+      link: { href: `${siteBase()}${adminPage}`, label: "Open the booking" },
+      replyTo: email,
+    }),
+  ]);
+  for (const job of jobs) if (job.status === "rejected") console.error(`[booking] ${booking.id}`, job.reason);
+}
 
 export async function POST(req: NextRequest) {
   // Booking requires an account, this is enforced here (not just in the
@@ -80,7 +183,7 @@ export async function POST(req: NextRequest) {
   const session = await auth();
   if (!session) {
     return NextResponse.json(
-      { error: "Please create an account or sign in before booking." },
+      { error: "Sign in again, then send it once more." },
       { status: 401 }
     );
   }
@@ -89,7 +192,7 @@ export async function POST(req: NextRequest) {
   const { success } = rateLimit(`booking:${ip}`, 5, 60_000);
   if (!success) {
     return NextResponse.json(
-      { error: "Too many requests. Please try again in a minute." },
+      { error: "Too many tries. Wait a minute, then try again." },
       { status: 429 }
     );
   }
@@ -98,13 +201,13 @@ export async function POST(req: NextRequest) {
   try {
     body = await req.json();
   } catch {
-    return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
+    return NextResponse.json({ error: "Something is missing. Check your answers." }, { status: 400 });
   }
 
   const parsed = bookingSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
-      { error: parsed.error.issues[0]?.message ?? "Invalid input." },
+      { error: parsed.error.issues[0]?.message ?? "Something is missing. Check your answers." },
       { status: 400 }
     );
   }
@@ -116,7 +219,7 @@ export async function POST(req: NextRequest) {
 
   const availability = await checkBookingAvailability(scheduledDate);
   if (!availability.ok) {
-    return NextResponse.json({ error: availability.error }, { status: 409 });
+    return NextResponse.json({ error: availability.error, field: availability.field }, { status: 409 });
   }
 
   try {
@@ -142,90 +245,13 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    // Best-effort — a client's booking must never fail because the
-    // studio's calendar integration is unconfigured or Google is
-    // unreachable, so this is caught and logged, never rethrown.
-    try {
-      const eventId = await createBookingCalendarEvent({
-        fullName,
-        email,
-        serviceInterest,
-        meetingType,
-        scheduledFor: scheduledDate,
-        notes,
-      });
-      if (eventId) {
-        await prisma.booking.update({ where: { id: booking.id }, data: { calendarEventId: eventId } });
-      }
-    } catch (err) {
-      console.error("[booking] calendar event creation failed", err);
-    }
-
-    // Also tell FLOWMINT, after the response is sent so the visitor never waits.
-    after(() =>
-      sendToFlowmint("form_submitted", {
-        form: "booking",
-        bookingId: booking.id,
-        name: fullName,
-        email,
-        service: serviceInterest,
-        budget: budgetRange,
-        meetingType,
-        scheduledFor: scheduledDate.toISOString(),
-        notes: notes || null,
-      })
-    );
-
-    // Push notification to admin devices, "like WhatsApp", even if no one
-    // has the site/app open right now.
-    await notifyAdminsPush({
-      title: "New booking request",
-      body: `${fullName} requested ${serviceInterest} for ${scheduledDate.toLocaleString()}`,
-      url: `/admin/bookings/${booking.id}`,
-    });
-
-    if (process.env.BREVO_API_KEY) {
-      // Notify the studio
-      await sendBrevoEmail({
-        to: [{ email: process.env.STUDIO_NOTIFICATION_EMAIL || "hello@nobsagent.com" }],
-        subject: `New booking request: ${fullName.replace(/\s+/g, " ")}`,
-        htmlContent: [
-          `<p>Service: ${esc(serviceInterest)}</p>`,
-          `<p>Budget: ${esc(budgetRange)}</p>`,
-          `<p>Meeting type: ${esc(meetingType)}</p>`,
-          `<p>Requested time: ${esc(new Date(scheduledFor).toString())}</p>`,
-          notes ? `<p>Notes: ${esc(notes).replace(/\n/g, "<br>")}</p>` : "",
-        ].join(""),
-        replyTo: email,
-      });
-
-      // Confirm to the requester, with every detail of what they booked.
-      const mail = buildBookingEmail({
-        bookingId: booking.id,
-        name: fullName,
-        email,
-        serviceInterest,
-        budgetRange,
-        meetingType,
-        scheduledFor: scheduledDate,
-        notes,
-        bookedBy: "client",
-        hasAccount: true,
-      });
-      await sendBrevoEmail({
-        to: [{ email, name: fullName }],
-        subject: mail.subject,
-        htmlContent: mail.html,
-        textContent: mail.text,
-        replyTo: process.env.NEXT_PUBLIC_CONTACT_EMAIL?.trim() || "nobsagent0@gmail.com",
-      });
-    }
+    after(() => tellEveryone(booking));
 
     return NextResponse.json({ ok: true, bookingId: booking.id }, { status: 200 });
   } catch (err) {
     console.error("[booking] failed to process submission", err);
     return NextResponse.json(
-      { error: "Something went wrong on our end. Please try again shortly." },
+      { error: "That did not go through. Try again, or message us on WhatsApp." },
       { status: 500 }
     );
   }

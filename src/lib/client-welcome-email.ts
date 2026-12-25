@@ -36,9 +36,12 @@ function step(n: number, title: string, body: string) {
 export function buildClientWelcomeEmail({
   name,
   organization,
+  pageUrl,
 }: {
   name: string;
   organization?: string | null;
+  /** Their own page, through the link that confirms this email is theirs. */
+  pageUrl: string;
 }): { subject: string; html: string; text: string } {
   const site = siteBase();
   const email = contactEmail();
@@ -48,7 +51,6 @@ export function buildClientWelcomeEmail({
 
   const bookingUrl = `${site}/booking`;
   const projectUrl = `${site}/dashboard/new-project`;
-  const dashboardUrl = `${site}/dashboard`;
 
   const intro = org
     ? `Your NOBS AGENT account for <strong>${esc(org)}</strong> is ready.`
@@ -65,13 +67,13 @@ export function buildClientWelcomeEmail({
             ${sectionLabel("How to get started")}
             <table role="presentation" cellpadding="0" cellspacing="0" width="100%">
               ${step(1, "Book a free consultation", "Tell us what you are building. We will talk it through and agree the scope together.")}
-              ${step(2, "Or send your brief now", "Already know what you need? Start a project from your dashboard and we will pick it up from there.")}
-              ${step(3, "Follow everything in one place", "Your dashboard shows your projects, payments, receipts and messages to us.")}
+              ${step(2, "Or send your brief now", "Already know what you need? Start a project from your page and we will pick it up from there.")}
+              ${step(3, "Follow everything in one place", "Your page shows your projects, payments, receipts and messages to us.")}
             </table>
             <div style="padding: 6px 0 22px;">
               ${button(bookingUrl, "Book a consultation")}
               ${button(projectUrl, "Start a project", false)}
-              ${button(dashboardUrl, "Open my dashboard", false)}
+              ${button(esc(pageUrl), "Open my page", false)}
               ${CLEAR}
             </div>
           </td>
@@ -110,7 +112,7 @@ export function buildClientWelcomeEmail({
     "How to get started",
     `1. Book a free consultation: ${bookingUrl}`,
     `2. Or send your brief now: ${projectUrl}`,
-    `3. Follow everything in your dashboard: ${dashboardUrl}`,
+    `3. Follow everything on your own page: ${pageUrl}`,
     "",
     "Once your project is paid in full, the code, domain and database are yours. Every payment comes with a numbered receipt.",
     "",

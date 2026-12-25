@@ -1,18 +1,17 @@
-import type { Metadata } from "next";
+import { PageHeader } from "@/components/page-header";
+import { pageMeta } from "@/lib/page-meta";
 import { getServerLanguage, translateList } from "@/lib/translate-content";
 
-export const metadata: Metadata = {
+export const metadata = pageMeta({
   title: "Privacy Policy",
   description: "How NOBS AGENT collects, uses, and protects your information.",
-  alternates: {
-    canonical: "/privacy",
-  },
-};
+  path: "/privacy",
+});
 
 const sections = [
   {
     heading: "1. Information we collect",
-    body: "When you contact us, request a booking, or use the client portal, we collect information you provide directly: your name, email address, phone number, organization, and any project details you share. If you make a payment, our payment providers (Paystack or Flutterwave) process your payment details directly, we never store full card numbers on our own servers.",
+    body: "When you message us, leave your WhatsApp number, use the project planner, request a booking, or use the client portal, we collect information you provide directly: your name, email address, phone number, organization, and any project details you share. If you make a payment, our payment providers (Paystack or Flutterwave) process your payment details directly, we never store full card numbers on our own servers.",
   },
   {
     heading: "2. How we use it",
@@ -50,30 +49,22 @@ export default async function PrivacyPage() {
   const language = await getServerLanguage();
   const headings = await translateList(sections.map((s) => s.heading), language);
   const bodies = await translateList(sections.map((s) => s.body), language);
-  const legalLabel = (await translateList(["Legal"], language))[0];
   const title = (await translateList(["Privacy Policy"], language))[0];
-  const lastUpdated = (await translateList(["Last updated: November 20, 2026"], language))[0];
+  const lastUpdated = (await translateList(["Last updated: December 25, 2026"], language))[0];
 
   return (
-    <div className="mx-auto max-w-3xl px-6 py-24">
-      <p className="mb-3 font-[family-name:var(--font-mono)] text-xs uppercase tracking-wider text-[var(--color-brass)]">
-        {legalLabel}
-      </p>
-      <h1 className="font-[family-name:var(--font-display)] text-4xl font-medium tracking-tight sm:text-5xl">
-        {title}
-      </h1>
-      <p className="mt-3 text-sm text-[var(--color-slate)]">{lastUpdated}</p>
-
-      <div className="mt-10 space-y-8 text-sm leading-relaxed text-[var(--color-slate)]">
-        {sections.map((_, i) => (
-          <section key={i}>
-            <h2 className="mb-2 font-[family-name:var(--font-display)] text-lg font-medium text-[var(--color-paper)]">
-              {headings[i]}
-            </h2>
-            <p>{bodies[i]}</p>
-          </section>
-        ))}
+    <>
+      <PageHeader title={title} lead={lastUpdated} />
+      <div className="wrap section">
+        <div className="max-w-[72ch] space-y-10 text-lg text-muted">
+          {headings.map((heading, i) => (
+            <section key={heading}>
+              <h2 className="mb-2 text-xl font-bold text-fg">{heading}</h2>
+              <p>{bodies[i]}</p>
+            </section>
+          ))}
+        </div>
       </div>
-    </div>
+    </>
   );
 }

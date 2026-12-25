@@ -2,6 +2,8 @@
 
 import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
+import { startOfVisit } from "@/lib/came-from";
+import { todayInNigeria } from "@/lib/nigeria-time";
 
 const EXCLUDED_PREFIXES = ["/admin", "/dashboard", "/api"];
 const STORAGE_KEY = "nobs_visitor";
@@ -16,7 +18,7 @@ const STORAGE_KEY = "nobs_visitor";
 // does underneath it. It still rotates daily on purpose, so this never
 // becomes a long-term identifier, only "was this the same visitor today."
 function getOrCreateVisitorId(): string {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayInNigeria();
   try {
     const stored = localStorage.getItem(STORAGE_KEY);
     if (stored) {
@@ -69,7 +71,7 @@ export function PageViewTracker() {
     fetch("/api/track", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ path: pathname, visitorId }),
+      body: JSON.stringify({ path: pathname, visitorId, from: startOfVisit() ?? undefined }),
       keepalive: true,
     })
       .then((res) => res.json())

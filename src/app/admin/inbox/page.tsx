@@ -1,115 +1,85 @@
-import { prisma } from "@/lib/prisma";
-import { markDeliveredForViewer } from "@/lib/messaging";
+import type { Metadata } from "next";
 import { auth } from "@/auth";
-import { InboxTabs } from "@/components/admin/inbox-tabs";
+import { InboxTabs, type InboxRow } from "@/components/admin/inbox-tabs";
+import { dayAndTime } from "@/lib/dates";
+import { markDeliveredForViewer } from "@/lib/messaging";
+import { prisma } from "@/lib/prisma";
 
-async function getClientThreads() {
-  try {
-    const clientMessages = await prisma.message.findMany({
-      where: { projectId: null, recipientId: null },
-      orderBy: { createdAt: "desc" },
-      include: { sender: true },
-    });
+export const metadata: Metadata = { title: "Inbox" };
 
-    const byClient = new Map<
-      string,
-      { name: string; email: string; lastMessage: string; unread: number }
-    >();
-
-    for (const m of clientMessages) {
-      const existing = byClient.get(m.senderId);
-      if (!existing) {
-        byClient.set(m.senderId, {
-          name: m.sender.name,
-          email: m.sender.email,
-          lastMessage: m.body,
-          unread: m.readAt ? 0 : 1,
-        });
-      } else if (!m.readAt) {
-        existing.unread += 1;
-      }
-    }
-
-    return Array.from(byClient, ([userId, v]) => ({ userId, ...v }));
-  } catch {
-    return [];
-  }
-}
-
-async function getInquiries() {
-  try {
-    return await prisma.contactMessage.findMany({
-      where: { handled: false },
-      orderBy: { createdAt: "desc" },
-      take: 15,
-    });
-  } catch {
-    return [];
-  }
-}
-
-async function getApplications() {
-  try {
-    const rows = await prisma.jobApplication.findMany({
-      include: {
-        job: true,
-        messages: { where: { fromAdmin: false, readByAdmin: false } },
-      },
-      orderBy: { createdAt: "desc" },
-      take: 15,
-    });
-    return rows.map((app) => ({
-      id: app.id,
-      name: app.name,
-      jobTitle: app.job.title,
-      unread: app.messages.length,
-    }));
-  } catch {
-    return [];
-  }
-}
-
-async function getPendingBookings() {
-  try {
-    return await prisma.booking.findMany({
-      where: { status: "PENDING" },
-      orderBy: { createdAt: "desc" },
-      take: 15,
-    });
-  } catch {
-    return [];
-  }
-}
-
-export default async function AdminInboxPage() {
+export default async function InboxPage() {
   const session = await auth();
-  if (session) await markDeliveredForViewer(session.user.id);
+  if (session) await markDeliveredForViewer(session.user.id, true);
 
-  const [threads, inquiries, applications, pendingBookings] = await Promise.all([
-    getClientThreads(),
-    getInquiries(),
-    getApplications(),
-    getPendingBookings(),
+  const [messages, enquiries, applications] = await Promise.all([
+    // Written by clients, on their Messages page or about one project.
+    prisma.message.findMany({
+      where: { recipientId: null, sender: { role: "CLIENT" } },
+      orderBy: { createdAt: "desc" },
+      include: { sender: { select: { name: true } }, project: { select: { title: true } } },
+    }),
+    prisma.contactMessage.findMany({ orderBy: [{ handled: "asc" }, { createdAt: "desc" }], take: 100 }),
+    prisma.jobApplication.findMany({
+      orderBy: { createdAt: "desc" },
+      take: 100,
+      include: {
+        job: { select: { title: true } },
+        messages: { where: { fromAdmin: false, readByAdmin: false }, select: { id: true } },
+      },
+    }),
   ]);
 
-  return (
-    <div>
-      <h1 className="font-[family-name:var(--font-display)] text-2xl font-medium">
-        Inbox
-      </h1>
-      <p className="mt-2 max-w-lg text-sm text-[var(--color-slate)]">
-        Every conversation, client messages, bookings, inquiries, and job applications,
-        in one place. Search within a tab, then open a conversation to reply.
-      </p>
+  // One row per conversation, with its newest message.
+  const clients = new Map<string, InboxRow>();
+  for (const { project, sender, ...message } of messages) {
+    const id = message.projectId ?? message.senderId;
+    const row = clients.get(id);
+    const isNew = message.readAt ? 0 : 1;
+    if (row) row.unread += isNew;
+    else {
+      clients.set(id, {
+        id,
+        href: project ? `/admin/portfolio/${id}/edit#messages` : `/admin/messages/${id}`,
+        title: project ? `${sender.name}, about ${project.title}` : sender.name,
+        text: message.body,
+        when: dayAndTime(message.createdAt),
+        unread: isNew,
+      });
+    }
+  }
 
-      <div className="mt-6">
-        <InboxTabs
-          threads={threads}
-          inquiries={inquiries}
-          applications={applications}
-          bookings={pendingBookings}
-        />
-      </div>
-    </div>
+  return (
+    <>
+      <h1 className="display-md mb-5">Inbox</h1>
+      <InboxTabs
+        tabs={[
+          { label: "Clients", empty: "No client has written yet.", rows: [...clients.values()] },
+          {
+            label: "Enquiries",
+            empty: "Nobody has used the contact form yet.",
+            rows: enquiries.map((enquiry) => ({
+              id: enquiry.id,
+              href: `/admin/inquiries/${enquiry.id}`,
+              title: enquiry.company ? `${enquiry.name}, ${enquiry.company}` : enquiry.name,
+              text: enquiry.message,
+              when: enquiry.handled ? "Answered" : dayAndTime(enquiry.createdAt),
+              unread: enquiry.handled ? 0 : 1,
+            })),
+          },
+          {
+            label: "Job applications",
+            empty: "Nobody has applied yet.",
+            rows: applications.map((application) => ({
+              id: application.id,
+              href: `/admin/careers/applications/${application.id}`,
+              title: application.name,
+              text: application.job.title,
+              when: dayAndTime(application.createdAt),
+              unread: application.messages.length,
+            })),
+          },
+        ]}
+      />
+    </>
   );
 }

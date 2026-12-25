@@ -1,228 +1,261 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+import { CalendarClock, ChevronRight } from "lucide-react";
 import { auth } from "@/auth";
-import { prisma } from "@/lib/prisma";
-import { FolderPlus, MessageSquare, CreditCard, ArrowUpRight, CalendarClock } from "lucide-react";
+import { SavedForm } from "@/components/saved-form";
+import { TestimonialCard } from "@/components/testimonial-card";
+import { TestimonialThanks } from "@/components/testimonial-thanks";
+import { WhatsAppLink } from "@/components/whatsapp-link";
+import { When } from "@/components/when";
 import { bookingReference } from "@/lib/booking-emails";
-import { TestimonialPopup } from "@/components/testimonial-popup";
+import { moneyOf } from "@/lib/booking-money";
+import { T } from "@/lib/i18n/language-context";
+import { bookingsFor } from "@/lib/my-bookings";
+import { nowInNigeria } from "@/lib/nigeria-time";
+import { bookingStatus, meetingName, PROJECT_STEPS, projectStep } from "@/lib/portal-words";
+import { prisma } from "@/lib/prisma";
+import { closeNotification, openNotification, sendConfirmLink } from "./actions";
 
-const statusLabels: Record<string, string> = {
-  SUBMITTED: "Submitted",
-  IN_REVIEW: "In review",
-  IN_PROGRESS: "In progress",
-  REVISION: "Revision",
-  DELIVERED: "Delivered",
-};
+export const metadata: Metadata = { title: "Your account" };
 
-const bookingStatusLabels: Record<string, string> = {
-  PENDING: "Awaiting confirmation",
-  CONFIRMED: "Confirmed",
-  COMPLETED: "Completed",
-  REJECTED: "Not accepted",
-  CANCELLED: "Cancelled",
-};
+const DAY = 24 * 60 * 60 * 1000;
 
-const meetingLabels: Record<string, string> = {
-  video: "Video call",
-  phone: "Phone call",
-  "in-person": "In person (Kaduna)",
-};
+export default async function OverviewPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ email?: string }>;
+}) {
+  const [{ email: emailResult }, session] = await Promise.all([searchParams, auth()]);
+  const { id: userId, name, email } = session!.user;
+  const { where: mine, hidden } = await bookingsFor(userId);
 
-// The booking form stores the time exactly as it was typed, so it is shown
-// back the same way (no timezone shifting), same as in the emails.
-function formatWhen(d: Date) {
-  return new Intl.DateTimeFormat("en-GB", {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: true,
-    timeZone: "UTC",
-  }).format(d);
-}
-
-// Every booking made by this person or for them (by account or by email), so
-// a booking placed on the public form shows up here straight away.
-async function getMyBookings(userId: string, email: string | null | undefined) {
-  try {
-    return await prisma.booking.findMany({
-      where: { OR: [{ userId }, ...(email ? [{ email: { equals: email, mode: "insensitive" as const } }] : [])] },
-      orderBy: { createdAt: "desc" },
-      take: 50,
-    });
-  } catch {
-    return [];
-  }
-}
-
-function fetchClientProjects(userId: string) {
-  return prisma.project.findMany({
-    where: { clientUserId: userId },
-    include: {
-      progress: { orderBy: { createdAt: "desc" }, take: 1 },
-    },
-    orderBy: { updatedAt: "desc" },
-  });
-}
-
-type ClientProject = Awaited<ReturnType<typeof fetchClientProjects>>[number];
-
-async function getClientProjects(userId: string) {
-  try {
-    const projects = await fetchClientProjects(userId);
-    return { projects, connected: true };
-  } catch {
-    return { projects: [] as ClientProject[], connected: false };
-  }
-}
-
-async function getPendingTestimonialProject(userId: string) {
-  try {
-    return await prisma.project.findFirst({
-      where: {
-        clientUserId: userId,
-        status: "DELIVERED",
-        testimonial: null, // the auto-popup only fires once per project, ever
+  const [updates, projects, bookings, hiddenCount] = await Promise.all([
+    prisma.notification.findMany({ where: { userId, readAt: null }, orderBy: { createdAt: "desc" } }),
+    prisma.project.findMany({
+      where: { clientUserId: userId },
+      select: {
+        id: true,
+        title: true,
+        status: true,
+        testimonial: { select: { quote: true, approved: true, createdAt: true } },
+        progress: { orderBy: { createdAt: "desc" }, take: 1, select: { percentage: true } },
       },
-      select: { id: true, title: true },
-    });
-  } catch {
-    return null;
-  }
-}
+      orderBy: { updatedAt: "desc" },
+    }),
+    prisma.booking.findMany({ where: mine, orderBy: { createdAt: "desc" }, take: 50 }),
+    hidden ? prisma.booking.count({ where: hidden }) : 0,
+  ]);
 
-export default async function DashboardOverviewPage() {
-  const session = await auth();
-  const { projects, connected } = await getClientProjects(session!.user.id);
-  const pendingTestimonial = await getPendingTestimonialProject(session!.user.id);
-  const myBookings = await getMyBookings(session!.user.id, session!.user.email);
+  const open = bookings.filter((b) => b.status === "PENDING" || b.status === "CONFIRMED");
+  const due = bookings
+    .filter((b) => b.status === "CONFIRMED" || b.status === "COMPLETED")
+    .map((b) => ({ id: b.id, service: b.serviceInterest, money: moneyOf(b) }))
+    .filter((b) => b.money.priced && b.money.remaining > 0);
+  const now = nowInNigeria();
+  const nextCall = open
+    .filter((b) => b.scheduledFor > now)
+    .sort((a, b) => a.scheduledFor.getTime() - b.scheduledFor.getTime())[0];
+  const toReview = projects.find((p) => p.status === "DELIVERED" && !p.testimonial);
+  const justWritten = projects.find((p) => p.testimonial && now.getTime() - p.testimonial.createdAt.getTime() < DAY)?.testimonial;
+  const nothingYet = projects.length === 0 && bookings.length === 0;
 
   return (
-    <div>
-      {pendingTestimonial && (
-        <TestimonialPopup projectId={pendingTestimonial.id} projectTitle={pendingTestimonial.title} />
+    <div className="grid gap-8">
+      <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
+        <h1 className="display-md">
+          <T values={{ name: name?.trim().split(/\s+/)[0] ?? "" }}>{"Hello, {name}"}</T>
+        </h1>
+        {!nothingYet && (
+          <Link href="/dashboard/new-project" className="btn btn-line btn-sm bg-raised">
+            <T>Start a new project</T>
+          </Link>
+        )}
+      </header>
+
+      {emailResult === "confirmed" && (
+        <p role="status" className="glass rounded-2xl p-5 font-semibold text-good">
+          <T>Your email is confirmed. Everything we have under it shows here now.</T>
+        </p>
       )}
-      <div className="glass rounded-2xl p-6">
-        <p className="font-[family-name:var(--font-display)] text-lg font-medium">
-          Hi {session!.user.name?.split(" ")[0] ?? "there"}, here&apos;s what&apos;s happening.
-        </p>
-        <p className="mt-1 text-sm text-[var(--color-slate)]">
-          {projects.length === 0
-            ? "No active projects linked to your account yet."
-            : `${projects.length} project${projects.length === 1 ? "" : "s"} on file.`}
-        </p>
-      </div>
 
-      <div className="mt-6 grid gap-3 sm:grid-cols-3">
-        <Link
-          href="/dashboard/new-project"
-          className="glass flex items-center gap-2.5 rounded-xl p-4 text-sm font-medium transition hover:border-[var(--color-brass)]/50"
-        >
-          <FolderPlus size={18} className="text-[var(--color-brass)]" /> New project
-        </Link>
-        <Link
-          href="/dashboard/messages"
-          className="glass flex items-center gap-2.5 rounded-xl p-4 text-sm font-medium transition hover:border-[var(--color-brass)]/50"
-        >
-          <MessageSquare size={18} className="text-[var(--color-brass)]" /> Message us
-        </Link>
-        <Link
-          href="/dashboard/payments"
-          className="glass flex items-center gap-2.5 rounded-xl p-4 text-sm font-medium transition hover:border-[var(--color-brass)]/50"
-        >
-          <CreditCard size={18} className="text-[var(--color-brass)]" /> Make a payment
-        </Link>
-      </div>
-
-      {myBookings.length > 0 && (
-        <div className="mt-6">
-          <h2 className="mb-3 font-[family-name:var(--font-mono)] text-xs uppercase tracking-wider text-[var(--color-brass)]">
-            Your bookings ({myBookings.length})
+      {(hiddenCount > 0 || emailResult === "expired") && (
+        <section className="glass rounded-2xl p-5 sm:p-6">
+          <h2 className="text-xl font-bold">
+            {emailResult === "expired" ? <T>That link no longer works</T> : <T>We have more for you</T>}
           </h2>
-          <div className="space-y-3">
-            {myBookings.map((b) => (
-              <div key={b.id} className="glass rounded-2xl p-5">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <p className="font-[family-name:var(--font-display)] text-base font-medium">{b.serviceInterest}</p>
-                    <p className="mt-1 text-xs text-[var(--color-slate)]">
-                      {bookingReference(b.id)} · Budget: {b.budgetRange}
-                    </p>
-                  </div>
-                  <span className="rounded-full border border-[var(--color-line)] px-2.5 py-0.5 text-[11px] uppercase tracking-wider text-[var(--color-slate)]">
-                    {bookingStatusLabels[b.status] ?? b.status}
-                  </span>
+          <p className="mt-1 mb-4 max-w-[60ch] text-muted">
+            <T values={{ email: email ?? "" }}>
+              {"There may be bookings under {email} that we made for you. Open the link we send there, and they show here."}
+            </T>
+          </p>
+          <SavedForm
+            action={sendConfirmLink}
+            button="Email me the link"
+            busy="Sending"
+            done="Sent. Open it on this phone or computer."
+          />
+        </section>
+      )}
+
+      {updates.length > 0 && (
+        <section>
+          <h2 className="mb-3 text-xl font-bold">
+            <T>New for you</T>
+          </h2>
+          <ul className="grid gap-3">
+            {updates.map((update) => (
+              <li
+                key={update.id}
+                className="glass flex flex-col gap-4 rounded-2xl p-5 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="min-w-0">
+                  <p className="font-bold">
+                    <T>{update.title}</T>
+                  </p>
+                  {update.body && <p className="[overflow-wrap:anywhere] text-muted">{update.body}</p>}
                 </div>
-                <p className="mt-3 flex items-center gap-1.5 text-xs text-[var(--color-slate)]">
-                  <CalendarClock size={13} className="text-[var(--color-brass)]" />
-                  {meetingLabels[b.meetingType] ?? b.meetingType} · {formatWhen(b.scheduledFor)}
-                </p>
-                {b.agreedAmount != null && (
-                  <Link
-                    href="/dashboard/payments"
-                    className="mt-3 inline-flex items-center gap-1 text-xs text-[var(--color-brass)] underline underline-offset-4"
-                  >
-                    See price and payments <ArrowUpRight size={12} />
-                  </Link>
-                )}
-              </div>
+                <div className="flex shrink-0 items-center gap-4">
+                  {update.link && (
+                    <form action={openNotification}>
+                      <input type="hidden" name="id" value={update.id} />
+                      <button className="btn btn-brand btn-sm">
+                        <T>Open</T>
+                      </button>
+                    </form>
+                  )}
+                  <form action={closeNotification}>
+                    <input type="hidden" name="id" value={update.id} />
+                    <button className="link min-h-11">
+                      <T>I’ve seen it</T>
+                    </button>
+                  </form>
+                </div>
+              </li>
             ))}
-          </div>
+          </ul>
+        </section>
+      )}
+
+      {(due.length > 0 || nextCall) && (
+        <div className={`grid gap-4 ${due.length === 1 && nextCall ? "xl:grid-cols-2" : ""}`}>
+          {due.map(({ id, service, money }) => (
+            <section key={id} className="on-brand flex flex-col items-start rounded-2xl p-5 sm:p-7">
+              <h2 className="text-lg">
+                {money.paid === 0 ? (
+                  <T values={{ project: service }}>{"First payment for {project}"}</T>
+                ) : (
+                  <T values={{ project: service }}>{"Left to pay for {project}"}</T>
+                )}
+              </h2>
+              <p className="mt-1 mb-5 text-4xl font-bold tabular-nums">
+                {money.show(money.paid === 0 ? Math.min(money.deposit, money.remaining) : money.remaining)}
+              </p>
+              <Link href={`/pay/${id}`} className="btn btn-action mt-auto">
+                {money.paid === 0 ? <T>Pay now</T> : <T>Pay another part</T>}
+              </Link>
+            </section>
+          ))}
+          {nextCall && (
+            <section className="glass flex flex-col items-start rounded-2xl p-5 sm:p-7">
+              <h2 className="flex items-center gap-2 text-lg text-muted">
+                <CalendarClock size={20} aria-hidden="true" />
+                <T>Your next call</T>
+              </h2>
+              <p className="mt-1 text-2xl font-bold">
+                <When at={nextCall.scheduledFor} as="call" />
+              </p>
+              <p className="mt-1 text-muted">
+                <T values={{ project: nextCall.serviceInterest }}>{"Nigerian time. About {project}."}</T>{" "}
+                {nextCall.status === "PENDING" && <T>We still have to confirm it.</T>}
+              </p>
+            </section>
+          )}
         </div>
       )}
 
-      {!connected && (
-        <div className="glass mt-6 rounded-2xl p-8 text-sm text-[var(--color-slate)]">
-          Not connected to a database yet, once your project is set up, its progress
-          will appear here.
-        </div>
+      {justWritten && <TestimonialThanks quote={justWritten.quote} approved={justWritten.approved} />}
+      {toReview && <TestimonialCard key={toReview.id} projectId={toReview.id} projectTitle={toReview.title} />}
+
+      {projects.length > 0 && (
+        <section>
+          <h2 className="mb-3 text-xl font-bold">
+            <T>Your projects</T>
+          </h2>
+          <ul className="grid gap-3">
+            {projects.map((project) => {
+              const percent = project.status === "DELIVERED" ? 100 : (project.progress[0]?.percentage ?? 0);
+              return (
+                <li key={project.id}>
+                  <Link
+                    href={`/dashboard/projects/${project.id}`}
+                    className="glass flex items-center gap-4 rounded-2xl p-5 hover:border-edge sm:p-6"
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="flex flex-wrap items-baseline justify-between gap-x-4">
+                        <span className="text-lg font-bold">{project.title}</span>
+                        <span className="text-muted">
+                          <T>{PROJECT_STEPS[projectStep(project.status)].label}</T>
+                        </span>
+                      </span>
+                      <span className="mt-3 block h-2 overflow-hidden rounded-full bg-field-strong">
+                        <span className="block h-full rounded-full bg-good" style={{ width: `${percent}%` }} />
+                      </span>
+                    </span>
+                    <ChevronRight size={22} aria-hidden="true" className="shrink-0 text-muted rtl:rotate-180" />
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
       )}
 
-      {connected && projects.length === 0 && (
-        <div className="glass mt-6 rounded-2xl p-8 text-sm text-[var(--color-slate)]">
-          No projects are linked to your account yet.{" "}
-          <Link href="/dashboard/new-project" className="text-[var(--color-brass)] underline underline-offset-4">
-            Submit a brief
-          </Link>{" "}
-          to get one started.
-        </div>
-      )}
-
-      <div className="mt-6 space-y-3">
-        {projects.map((project) => {
-          const latestProgress = project.progress[0]?.percentage ?? 0;
-          return (
-            <Link
-              key={project.id}
-              href={`/dashboard/projects/${project.id}`}
-              className="glass group flex items-center justify-between gap-4 rounded-2xl p-6 transition hover:border-[var(--color-brass)]/50"
-            >
-              <div className="flex-1">
-                <div className="flex items-center gap-3">
-                  <h2 className="font-[family-name:var(--font-display)] text-lg font-medium">
-                    {project.title}
-                  </h2>
-                  <span className="rounded-full border border-[var(--color-line)] px-2.5 py-0.5 text-[11px] uppercase tracking-wider text-[var(--color-slate)]">
-                    {statusLabels[project.status] ?? project.status}
+      {bookings.length > 0 && (
+        <section>
+          <h2 className="mb-3 text-xl font-bold">
+            <T>Your bookings</T>
+          </h2>
+          <ul className="glass divide-y divide-line rounded-2xl px-5 sm:px-6">
+            {bookings.map((booking) => (
+              <li key={booking.id} className="py-4">
+                <p className="flex flex-wrap items-baseline justify-between gap-x-4">
+                  <span className="font-bold">
+                    <T>{booking.serviceInterest}</T>
                   </span>
-                </div>
-                <div className="mt-3 h-1.5 w-full max-w-xs overflow-hidden rounded-full bg-white/10">
-                  <div
-                    className="h-full rounded-full bg-[var(--color-brass)] transition-all"
-                    style={{ width: `${latestProgress}%` }}
-                  />
-                </div>
-                <p className="mt-1.5 text-xs text-[var(--color-slate)]">{latestProgress}% complete</p>
-              </div>
-              <ArrowUpRight
-                size={18}
-                className="shrink-0 text-[var(--color-slate)] transition group-hover:translate-x-1 group-hover:-translate-y-1 group-hover:text-[var(--color-brass)]"
-              />
+                  <span className="text-muted">
+                    <T>{bookingStatus[booking.status]}</T>
+                  </span>
+                </p>
+                <p className="text-muted">
+                  <T>{meetingName[booking.meetingType] ?? booking.meetingType}</T>, <When at={booking.scheduledFor} as="short call" />
+                </p>
+                <p className="text-sm text-muted">
+                  <T values={{ reference: bookingReference(booking.id) }}>{"Reference {reference}"}</T>
+                </p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {nothingYet && (
+        <section className="glass rounded-2xl p-6 sm:p-8">
+          <h2 className="text-2xl font-bold">
+            <T>Nothing is running yet</T>
+          </h2>
+          <p className="mt-2 max-w-[56ch] text-muted">
+            <T>
+              Tell us what you want built. Once we agree on it, you follow the work, the files and the payments from here.
+            </T>
+          </p>
+          <div className="mt-6 flex flex-wrap gap-3">
+            <Link href="/dashboard/new-project" className="btn btn-action">
+              <T>Start a project</T>
             </Link>
-          );
-        })}
-      </div>
+            <WhatsAppLink className="btn btn-line" message="Hello NOBS AGENT, I have an account and I want to ask something." />
+          </div>
+        </section>
+      )}
     </div>
   );
 }

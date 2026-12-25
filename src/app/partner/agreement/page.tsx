@@ -1,61 +1,57 @@
 import type { Metadata } from "next";
-import { AGREEMENT_SECTIONS, AGREEMENT_INTRO_PARAGRAPHS } from "@/lib/referral-agreement-content";
+import { PageHeader } from "@/components/page-header";
+import { contactEmail } from "@/lib/email-layout";
+import { AGREEMENT_INTRO_PARAGRAPHS, AGREEMENT_SECTIONS } from "@/lib/referral-agreement-content";
 
 export const metadata: Metadata = {
-  title: "Referral Partner Agreement",
-  description: "The terms that govern the NOBS AGENT referral partner program.",
+  title: "Partner agreement",
+  description: "The terms between NOBS AGENT and its commission-based partners.",
   alternates: { canonical: "/partner/agreement" },
 };
 
-export default function ReferralAgreementPage() {
+export default function PartnerAgreementPage() {
   return (
-    <div className="mx-auto max-w-2xl px-6 py-16">
-      <p className="text-xs uppercase tracking-wider text-[var(--color-brass)]">NOBS AGENT</p>
-      <h1 className="mt-2 font-[family-name:var(--font-display)] text-2xl font-medium">
-        Referral Partner Agreement
-      </h1>
-      <p className="mt-2 text-sm text-[var(--color-slate)]">
-        Non-Exclusive Commission-Based Referral Arrangement. This is the reference copy you agree
-        to when creating a referral partner account — once your account exists, a copy filled in
-        with your details and account-creation date is emailed to you and available on your
-        dashboard to download and sign.
-      </p>
-      <p className="mt-2 text-sm text-[var(--color-slate)]">
-        This agreement works alongside, and doesn&apos;t replace, our{" "}
-        <a href="/privacy" className="text-[var(--color-brass)] underline underline-offset-4">
-          Privacy Policy
-        </a>{" "}
-        and{" "}
-        <a href="/terms" className="text-[var(--color-brass)] underline underline-offset-4">
-          Terms
-        </a>
-        , which also apply to your account.
-      </p>
-
-      <div className="mt-8 space-y-4 text-sm leading-relaxed text-[var(--color-slate)]">
-        {AGREEMENT_INTRO_PARAGRAPHS.map((p) => (
-          <p key={p}>{p}</p>
-        ))}
-      </div>
-
-      <div className="mt-8 space-y-8">
-        {AGREEMENT_SECTIONS.map((section) => (
-          <div key={section.number}>
-            <h2 className="font-[family-name:var(--font-display)] text-lg font-medium text-[var(--color-paper)]">
-              {section.number}. {section.title}
-            </h2>
-            <div className="mt-3 space-y-2 text-sm leading-relaxed text-[var(--color-slate)]">
-              {section.paragraphs.map((p, i) => (
-                <p key={i}>{p}</p>
-              ))}
-            </div>
+    <>
+      <PageHeader
+        title="Referral Partner Agreement"
+        lead="Non-exclusive and paid by commission. You agree to this when you become a partner. We then email you a copy with your name and the date, which you can also download from your partner page."
+      />
+      <div className="wrap section">
+        <div className="max-w-[72ch] space-y-10 text-lg text-muted">
+          <div className="space-y-4">
+            {AGREEMENT_INTRO_PARAGRAPHS.map((paragraph) => (
+              <p key={paragraph}>{paragraph}</p>
+            ))}
           </div>
-        ))}
+          {AGREEMENT_SECTIONS.map((section) => (
+            <section key={section.number}>
+              <h2 className="mb-2 text-xl font-bold text-fg">
+                {section.number}. {section.title}
+              </h2>
+              <div className="space-y-3">
+                {section.paragraphs.map((paragraph) => (
+                  <p key={paragraph}>{paragraph}</p>
+                ))}
+              </div>
+            </section>
+          ))}
+          <p>
+            Our{" "}
+            <a href="/privacy" className="link">
+              privacy policy
+            </a>{" "}
+            and{" "}
+            <a href="/terms" className="link">
+              terms
+            </a>{" "}
+            also apply to your account. Questions? Write to{" "}
+            <a href={`mailto:${contactEmail()}`} className="link">
+              {contactEmail()}
+            </a>
+            .
+          </p>
+        </div>
       </div>
-
-      <p className="mt-10 text-xs text-[var(--color-slate)]">
-        Questions about this agreement? Contact nobsagent0@gmail.com.
-      </p>
-    </div>
+    </>
   );
 }

@@ -1,74 +1,53 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { prisma } from "@/lib/prisma";
-import { updateClientBrief, deleteClientBrief } from "../actions";
-import { BriefForm, type BriefAnswer } from "@/components/admin/brief-form";
+import { ArrowLeft } from "lucide-react";
 import { ConfirmSubmit } from "@/components/admin/confirm-submit";
-import { ArrowLeft, Trash2 } from "lucide-react";
+import { ScopingNotes } from "@/components/admin/scoping-notes";
+import { getScopingPackage } from "@/lib/data/scoping-book";
+import { shortDate } from "@/lib/dates";
+import { prisma } from "@/lib/prisma";
+import { readAnswers } from "@/lib/scoping-notes";
+import { deleteNotes } from "../actions";
 
-export default async function ClientBriefPage({
-  params,
-}: {
-  params: Promise<{ id: string; briefId: string }>;
-}) {
+export const metadata: Metadata = { title: "Scoping notes" };
+
+export default async function ScopingNotesPage({ params }: { params: Promise<{ id: string; briefId: string }> }) {
   const { id, briefId } = await params;
-
-  let client, brief;
-  try {
-    [client, brief] = await Promise.all([
-      prisma.client.findUnique({ where: { id } }),
-      prisma.clientBrief.findUnique({ where: { id: briefId } }),
-    ]);
-  } catch {
-    client = null;
-    brief = null;
-  }
-  if (!client || !brief || brief.clientId !== id) notFound();
+  const notes = await prisma.clientBrief.findUnique({
+    where: { id: briefId },
+    include: { client: { select: { name: true } } },
+  });
+  if (!notes || notes.clientId !== id) notFound();
+  const included = getScopingPackage(notes.packageKey)?.recap;
 
   return (
-    <div>
-      <Link
-        href={`/admin/clients/${id}`}
-        className="inline-flex items-center gap-1.5 text-sm text-[var(--color-slate)] hover:text-[var(--color-brass)]"
-      >
-        <ArrowLeft size={15} /> Back to {client.name}
-      </Link>
-
-      <div className="mt-4 flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="font-[family-name:var(--font-display)] text-2xl font-medium">
-            {brief.packageName} <span className="text-[var(--color-slate)]">&middot; {client.name}</span>
-          </h1>
-          <p className="mt-1 text-xs text-[var(--color-slate)]">
-            Filled {new Date(brief.createdAt).toLocaleDateString()}
-            {brief.updatedAt > brief.createdAt
-              ? `, last updated ${new Date(brief.updatedAt).toLocaleDateString()}`
-              : ""}
-            {brief.createdBy ? ` by ${brief.createdBy}` : ""}
+    <div className="grid max-w-3xl gap-5">
+      <div>
+        <Link href={`/admin/clients/${id}`} className="link inline-flex min-h-11 items-center gap-2">
+          <ArrowLeft size={18} aria-hidden="true" />
+          {notes.client.name}
+        </Link>
+        <h1 className="display-md">{notes.packageName}</h1>
+        <p className="text-muted">Questions to ask before you name a price. Started {shortDate(notes.createdAt)}.</p>
+        {included && (
+          <p className="mt-3 max-w-[70ch]">
+            <span className="font-semibold">In this package:</span> {included}
           </p>
-        </div>
-        <form action={deleteClientBrief}>
-          <input type="hidden" name="briefId" value={brief.id} />
-          <input type="hidden" name="clientId" value={id} />
-          <ConfirmSubmit
-            message="Delete this brief? This can't be undone."
-            title="Delete brief"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-line)] px-3 py-2 text-xs transition hover:border-red-500/50 hover:text-red-400"
-          >
-            <Trash2 size={14} /> Delete
+        )}
+      </div>
+
+      <ScopingNotes id={notes.id} title={`${notes.packageName} for ${notes.client.name}`} start={readAnswers(notes.answers)} />
+
+      <details className="px-1">
+        <summary className="link w-fit cursor-pointer py-2">Delete these notes</summary>
+        <form action={deleteNotes} className="mt-3">
+          <input type="hidden" name="id" value={notes.id} />
+          <ConfirmSubmit message="Delete these notes? This cannot be undone." className="btn btn-line btn-sm text-bad">
+            Delete the notes
           </ConfirmSubmit>
         </form>
-      </div>
-
-      <div className="mt-6">
-        <BriefForm
-          clientId={id}
-          briefId={brief.id}
-          initialPackageKey={brief.packageKey}
-          initialAnswers={brief.answers as unknown as BriefAnswer[]}
-          action={updateClientBrief}
-        />
-      </div>
+      </details>
     </div>
   );
 }

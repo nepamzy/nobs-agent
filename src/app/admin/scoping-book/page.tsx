@@ -1,91 +1,70 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+import { ChevronRight } from "lucide-react";
+import { StartNotes } from "@/components/admin/start-notes";
+import { shortDate } from "@/lib/dates";
 import { prisma } from "@/lib/prisma";
-import { ScopingBookNewBrief } from "@/components/admin/scoping-book-new-brief";
-import { ClipboardList, ArrowUpRight, Plus } from "lucide-react";
+import { answeredText, readAnswers } from "@/lib/scoping-notes";
 
-async function getData() {
-  try {
-    const [clients, briefs] = await Promise.all([
-      prisma.client.findMany({
-        orderBy: { name: "asc" },
-        select: { id: true, name: true, organization: true },
-      }),
-      prisma.clientBrief.findMany({
-        orderBy: { createdAt: "desc" },
-        include: { client: { select: { name: true, organization: true } } },
-      }),
-    ]);
-    return { clients, briefs, connected: true };
-  } catch {
-    return { clients: [], briefs: [], connected: false };
-  }
-}
+export const metadata: Metadata = { title: "Scoping book" };
 
 export default async function ScopingBookPage() {
-  const { clients, briefs, connected } = await getData();
+  const [clients, notes] = await Promise.all([
+    prisma.client.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, organization: true } }),
+    prisma.clientBrief.findMany({ orderBy: { updatedAt: "desc" }, include: { client: { select: { name: true } } } }),
+  ]);
 
   return (
-    <div>
-      <h1 className="flex items-center gap-2 font-[family-name:var(--font-display)] text-2xl font-medium">
-        <ClipboardList size={22} className="text-[var(--color-brass)]" /> Scoping Book
-      </h1>
-      <p className="mt-2 max-w-lg text-sm text-[var(--color-slate)]">
-        The discovery checklist for every package. Pick a client below to start their
-        brief, or open one already on file.
-      </p>
-
-      {!connected && (
-        <div className="glass mt-6 rounded-xl p-4 text-sm text-[var(--color-slate)]">
-          Not connected to a database yet.
-        </div>
-      )}
-
-      <div className="glass mt-6 rounded-2xl p-6">
-        <h2 className="mb-4 flex items-center gap-1.5 font-[family-name:var(--font-display)] text-lg font-medium">
-          <Plus size={18} className="text-[var(--color-brass)]" /> New brief
-        </h2>
-        <ScopingBookNewBrief clients={clients} />
+    <div className="grid max-w-3xl gap-6">
+      <div>
+        <h1 className="display-md">Scoping book</h1>
+        <p className="mt-1 max-w-[62ch] text-muted">
+          The questions to ask a client before you name a price, a list for each package. Tick them off while you talk.
+        </p>
       </div>
 
-      <div className="mt-8">
-        <h2 className="mb-4 font-[family-name:var(--font-display)] text-lg font-medium">
-          All briefs ({briefs.length})
-        </h2>
-        {briefs.length === 0 ? (
-          <p className="text-sm text-[var(--color-slate)]">No briefs on file yet.</p>
+      <section className="glass rounded-2xl p-5 sm:p-6">
+        {clients.length > 0 ? (
+          <StartNotes
+            clients={clients.map(({ id, name, organization }) => ({
+              id,
+              label: organization ? `${name}, ${organization}` : name,
+            }))}
+          />
         ) : (
-          <div className="space-y-2">
-            {briefs.map((b) => {
-              const answers = Array.isArray(b.answers) ? (b.answers as { checked?: boolean }[]) : [];
-              const ticked = answers.filter((a) => a.checked).length;
-              return (
-                <Link
-                  key={b.id}
-                  href={`/admin/clients/${b.clientId}/briefs/${b.id}`}
-                  className="glass group flex items-center justify-between rounded-xl p-4 text-sm transition hover:border-[var(--color-brass)]/50"
-                >
-                  <div>
-                    <p className="font-medium">
-                      {b.client.name}
-                      {b.client.organization && (
-                        <span className="text-[var(--color-slate)]"> &middot; {b.client.organization}</span>
-                      )}
-                    </p>
-                    <p className="mt-0.5 text-xs text-[var(--color-slate)]">
-                      {b.packageName} &middot; {ticked}/{answers.length} ticked &middot;{" "}
-                      {new Date(b.createdAt).toLocaleDateString()}
-                    </p>
-                  </div>
-                  <ArrowUpRight
-                    size={16}
-                    className="shrink-0 text-[var(--color-slate)] transition group-hover:translate-x-1 group-hover:-translate-y-1 group-hover:text-[var(--color-brass)]"
-                  />
-                </Link>
-              );
-            })}
-          </div>
+          <p className="text-muted">
+            The notes belong to a client.{" "}
+            <Link href="/admin/clients" className="link">
+              Add your first client
+            </Link>
+          </p>
         )}
-      </div>
+      </section>
+
+      {notes.length > 0 && (
+        <section>
+          <h2 className="mb-3 text-xl font-bold">Notes so far</h2>
+          <ul className="glass divide-y divide-line rounded-2xl">
+            {notes.map((one) => (
+              <li key={one.id}>
+                <Link
+                  href={`/admin/clients/${one.clientId}/briefs/${one.id}`}
+                  className="group flex items-center gap-4 px-5 py-4 sm:px-6"
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-lg font-bold group-hover:underline">{one.client.name}</span>
+                    <span className="block text-muted">{one.packageName}</span>
+                    <span className="block text-muted">
+                      {answeredText(readAnswers(one.answers))}, last changed {shortDate(one.updatedAt)}
+                    </span>
+                  </span>
+                  <ChevronRight size={22} aria-hidden="true" className="shrink-0 text-muted" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }

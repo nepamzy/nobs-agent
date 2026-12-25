@@ -1,20 +1,18 @@
 "use client";
 
 import { useState, type FormEvent, type ChangeEvent } from "react";
-import { Plus, X, Loader2, CheckCircle2 } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { createBookingManually } from "@/app/admin/bookings/actions";
 import { services, budgetOptionsForService, OTHER_SERVICE_OPTION } from "@/lib/booking-budget-options";
 
-const inputClass =
-  "w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm outline-none focus:border-[var(--color-brass)]";
+const inputClass = "input";
 
 export type BookingClientOption = { id: string; name: string; organization: string | null; email: string | null };
 
 type BudgetMode = "preset" | "amount" | "range";
 
-// For a client who called, WhatsApp'd, or was booked in person — same
-// Booking row the rest of the app already works from, entered by staff
-// instead of submitted through the public form.
+// For a client who called, wrote on WhatsApp or was booked in person. It makes
+// the same booking as the public form.
 export function AddBookingForm({ clients = [] }: { clients?: BookingClientOption[] }) {
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState<"idle" | "submitting" | "success" | "error">("idle");
@@ -79,50 +77,50 @@ export function AddBookingForm({ clients = [] }: { clients?: BookingClientOption
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="mt-4 inline-flex items-center gap-2 rounded-full border border-[var(--color-line)] px-4 py-2 text-sm font-medium transition hover:border-[var(--color-brass)]"
+        className="btn btn-line btn-sm mt-4"
       >
-        <Plus size={14} /> Add booking manually
+        <Plus size={18} aria-hidden="true" /> Add a booking yourself
       </button>
     );
   }
 
   return (
-    <form onSubmit={handleSubmit} className="glass relative mt-4 space-y-4 rounded-xl p-5">
+    <form onSubmit={handleSubmit} className="glass relative mt-4 grid gap-5 rounded-2xl p-5 sm:p-6">
       <button
         type="button"
         onClick={() => setOpen(false)}
         aria-label="Close"
-        className="absolute right-4 top-4 text-[var(--color-slate)] hover:text-[var(--color-paper)]"
+        className="absolute end-3 top-3 flex h-11 w-11 items-center justify-center rounded-lg hover:bg-field-strong"
       >
-        <X size={16} />
+        <X size={20} aria-hidden="true" />
       </button>
-      <p className="text-sm font-medium">Add a booking taken by phone, WhatsApp, or in person</p>
+      <h2 className="pe-10 text-xl font-bold">Add a booking you took by phone, WhatsApp or in person</h2>
 
       {clients.length > 0 && (
         <div>
-          <label className="mb-1.5 block text-xs font-medium text-[var(--color-slate)]">
-            Client (optional): pick someone who already has an account
+          <label htmlFor="add-clientId" className="field-label">
+            Someone from your clients (optional)
           </label>
-          <select name="clientId" value={clientId} onChange={handleClientChange} className={inputClass}>
-            <option value="">Not on the site yet, type their details</option>
+          <select id="add-clientId" name="clientId" value={clientId} onChange={handleClientChange} className={inputClass}>
+            <option value="">Someone new</option>
             {clients.map((c) => (
-              <option key={c.id} value={c.id} className="bg-[var(--color-ink)]">
+              <option key={c.id} value={c.id}>
                 {c.name}
                 {c.organization ? ` (${c.organization})` : ""}
-                {c.email ? ` · ${c.email}` : ""}
+                {c.email ? `, ${c.email}` : ""}
               </option>
             ))}
           </select>
-          <p className="mt-1.5 text-xs text-[var(--color-slate)]">
-            The booking is added to their dashboard and they get an email with all the details.
+          <p className="mt-1 text-muted">
+            They get an email with all the details, and the booking shows on their page.
           </p>
         </div>
       )}
 
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
-          <label className="mb-1.5 block text-xs font-medium text-[var(--color-slate)]">Client name</label>
-          <input
+          <label htmlFor="add-fullName" className="field-label">Client name</label>
+          <input id="add-fullName"
             name="fullName"
             required
             minLength={2}
@@ -133,8 +131,8 @@ export function AddBookingForm({ clients = [] }: { clients?: BookingClientOption
           />
         </div>
         <div>
-          <label className="mb-1.5 block text-xs font-medium text-[var(--color-slate)]">Email</label>
-          <input
+          <label htmlFor="add-email" className="field-label">Email</label>
+          <input id="add-email"
             name="email"
             type="email"
             required
@@ -146,13 +144,13 @@ export function AddBookingForm({ clients = [] }: { clients?: BookingClientOption
       </div>
 
       <div>
-        <label className="mb-1.5 block text-xs font-medium text-[var(--color-slate)]">What are they looking to build?</label>
-        <select name="serviceInterest" required value={serviceInterest} onChange={handleServiceChange} className={inputClass}>
+        <label htmlFor="add-serviceInterest" className="field-label">What do they want built?</label>
+        <select id="add-serviceInterest" name="serviceInterest" required value={serviceInterest} onChange={handleServiceChange} className={inputClass}>
           <option value="" disabled>Select one</option>
           {services.map((s) => (
-            <option key={s} value={s} className="bg-[var(--color-ink)]">{s}</option>
+            <option key={s} value={s}>{s}</option>
           ))}
-          <option value={OTHER_SERVICE_OPTION} className="bg-[var(--color-ink)]">{OTHER_SERVICE_OPTION}</option>
+          <option value={OTHER_SERVICE_OPTION}>{OTHER_SERVICE_OPTION}</option>
         </select>
         {serviceInterest === OTHER_SERVICE_OPTION && (
           <input
@@ -169,7 +167,7 @@ export function AddBookingForm({ clients = [] }: { clients?: BookingClientOption
       </div>
 
       <div>
-        <label className="mb-1.5 block text-xs font-medium text-[var(--color-slate)]">Budget</label>
+        <p className="field-label">Budget</p>
         <div className="mb-2 flex flex-wrap gap-2">
           {(
             [
@@ -180,11 +178,7 @@ export function AddBookingForm({ clients = [] }: { clients?: BookingClientOption
           ).map(([mode, label]) => (
             <label
               key={mode}
-              className={`cursor-pointer rounded-full border px-3 py-1.5 text-xs transition ${
-                budgetMode === mode
-                  ? "border-[var(--color-brass)] bg-[var(--color-brass)]/10 text-[var(--color-brass)]"
-                  : "border-[var(--color-line)] text-[var(--color-slate)] hover:border-[var(--color-brass)]"
-              }`}
+              className="chip relative cursor-pointer"
             >
               <input
                 type="radio"
@@ -210,14 +204,14 @@ export function AddBookingForm({ clients = [] }: { clients?: BookingClientOption
           >
             <option value="" disabled>{serviceInterest ? "Select one" : "Pick a package first"}</option>
             {budgetOptions.map((b) => (
-              <option key={b} value={b} className="bg-[var(--color-ink)]">{b}</option>
+              <option key={b} value={b}>{b}</option>
             ))}
           </select>
         )}
 
         {budgetMode === "amount" && (
           <div className="flex items-center gap-2">
-            <span className="text-sm text-[var(--color-slate)]">₦</span>
+            <span className="text-muted">₦</span>
             <input
               name="budgetAmount"
               required
@@ -231,7 +225,7 @@ export function AddBookingForm({ clients = [] }: { clients?: BookingClientOption
 
         {budgetMode === "range" && (
           <div className="flex items-center gap-2">
-            <span className="text-sm text-[var(--color-slate)]">₦</span>
+            <span className="text-muted">₦</span>
             <input
               name="budgetMin"
               required
@@ -240,7 +234,7 @@ export function AddBookingForm({ clients = [] }: { clients?: BookingClientOption
               aria-label="Budget range from, in Naira"
               className={inputClass}
             />
-            <span className="text-sm text-[var(--color-slate)]">to</span>
+            <span className="text-muted">to</span>
             <input
               name="budgetMax"
               required
@@ -251,41 +245,39 @@ export function AddBookingForm({ clients = [] }: { clients?: BookingClientOption
             />
           </div>
         )}
-        <p className="mt-1.5 text-xs text-[var(--color-slate)]">
-          This is the budget shown on the booking and in the client&apos;s email. The real price is still agreed and set when you confirm it.
+        <p className="mt-1 text-muted">
+          The client sees this in the email. You set the real price later, on the booking.
         </p>
       </div>
 
       <div>
-        <label className="mb-1.5 block text-xs font-medium text-[var(--color-slate)]">Meeting type</label>
-        <select name="meetingType" required defaultValue="" className={inputClass}>
+        <label htmlFor="add-meetingType" className="field-label">Meeting type</label>
+        <select id="add-meetingType" name="meetingType" required defaultValue="" className={inputClass}>
           <option value="" disabled>Select one</option>
-          <option value="video" className="bg-[var(--color-ink)]">Video call</option>
-          <option value="phone" className="bg-[var(--color-ink)]">Phone call</option>
-          <option value="in-person" className="bg-[var(--color-ink)]">In person (Kaduna)</option>
+          <option value="video">Video call</option>
+          <option value="phone">Phone call</option>
+          <option value="in-person">In person (Kaduna)</option>
         </select>
       </div>
 
       <div>
-        <label className="mb-1.5 block text-xs font-medium text-[var(--color-slate)]">Date &amp; time</label>
-        <input name="scheduledFor" type="datetime-local" required className={inputClass} />
+        <label htmlFor="add-scheduledFor" className="field-label">Date and time</label>
+        <input id="add-scheduledFor" name="scheduledFor" type="datetime-local" required className={inputClass} />
       </div>
 
       <div>
-        <label className="mb-1.5 block text-xs font-medium text-[var(--color-slate)]">Notes (optional)</label>
-        <textarea name="notes" maxLength={3000} rows={3} className={inputClass} />
+        <label htmlFor="add-notes" className="field-label">Notes (optional)</label>
+        <textarea id="add-notes" name="notes" maxLength={3000} rows={3} className={inputClass} />
       </div>
 
-      {error && <p className="text-sm text-red-400">{error}</p>}
+      {error && <p role="alert" className="text-bad">{error}</p>}
 
       <button
         type="submit"
         disabled={status === "submitting"}
-        className="inline-flex items-center gap-2 rounded-full bg-[var(--color-brass)] px-5 py-2.5 text-sm font-medium text-[var(--color-ink)] transition hover:opacity-90 disabled:opacity-60"
+        className="btn btn-action btn-sm w-fit"
       >
-        {status === "submitting" && <Loader2 size={14} className="animate-spin" />}
-        {status === "success" && <CheckCircle2 size={14} />}
-        {status === "submitting" ? "Adding…" : status === "success" ? "Added!" : "Add booking"}
+        {status === "submitting" ? "Adding" : status === "success" ? "Added" : "Add the booking"}
       </button>
     </form>
   );

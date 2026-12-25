@@ -6,6 +6,8 @@ import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { listBanks, resolveAccountNumber, createSubaccount } from "@/lib/paystack";
 import { sendBrevoEmail } from "@/lib/brevo";
+import { esc } from "@/lib/email-layout";
+import { studioEmail } from "@/lib/studio-email";
 
 async function requirePartner() {
   const session = await auth();
@@ -98,20 +100,20 @@ export async function savePayoutDetails(formData: FormData): Promise<SaveResult>
     await prisma.notification.create({
       data: {
         userId: partner.userId,
-        title: "Payout account verified",
-        body: `Your account ${parsed.data.accountName} is now set up — your base 10% commission will be sent to it automatically on every payment.`,
+        title: "Your bank account is set up",
+        body: `Your 10% now goes to the account of ${parsed.data.accountName} by itself, each time a client pays.`,
         link: "/partner",
       },
     });
 
     if (process.env.BREVO_API_KEY) {
       await sendBrevoEmail({
-        to: [{ email: process.env.STUDIO_NOTIFICATION_EMAIL || "hello@nobsagent.com" }],
-        subject: `Referral partner payout verified: ${session.user.name ?? session.user.email}`,
-        htmlContent: `<p>${session.user.name ?? session.user.email} (${session.user.email}) just verified their payout account.</p>
-<p>Bank account: ${parsed.data.accountName} · ${parsed.data.accountNumber}</p>
-<p>Paystack subaccount: ${subaccount.subaccountCode}</p>
-<p>Their base 10% commission will now be auto-split to this account on every referred payment. The bonus-tier 10% still needs manual payout as before.</p>`,
+        to: [{ email: studioEmail() }],
+        subject: `Partner bank account added: ${session.user.name ?? session.user.email}`,
+        htmlContent: `<p>${esc(session.user.name ?? "")} (${esc(session.user.email ?? "")}) added the bank account their commission goes to.</p>
+<p>Name on the account: ${esc(parsed.data.accountName)}. It ends in ${parsed.data.accountNumber.slice(-4)}.</p>
+<p>Paystack subaccount: ${esc(subaccount.subaccountCode)}</p>
+<p>Their basic 10% now goes there by itself. The extra 10% of the 20% rate still has to be sent by hand.</p>`,
       }).catch((err) => console.error("[partner payout] admin email failed", err));
     }
 

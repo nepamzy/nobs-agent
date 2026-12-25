@@ -106,8 +106,9 @@ function buildEventBody(booking: BookingCalendarEventInput) {
     ]
       .filter(Boolean)
       .join("\n"),
-    start: { dateTime: start.toISOString() },
-    end: { dateTime: end.toISOString() },
+    // The saved time is a clock time in Nigeria, so Google is told exactly that.
+    start: { dateTime: start.toISOString().slice(0, 19), timeZone: "Africa/Lagos" },
+    end: { dateTime: end.toISOString().slice(0, 19), timeZone: "Africa/Lagos" },
     // Google's own reminder system — this is the "alarm" — a popup 1 hour
     // before on top of whatever default reminders the calendar itself has.
     reminders: {

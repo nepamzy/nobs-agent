@@ -3,10 +3,13 @@
 import { notifyFlowmint } from "@/lib/flowmint";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
-import { sendBrevoEmail } from "@/lib/brevo";
-import { notifyAdminsPush, sendPushToUser } from "@/lib/push";
+import { siteBase } from "@/lib/email-layout";
+import { notifyAdminsPush } from "@/lib/push";
+import { notifyStudio } from "@/lib/studio-email";
+import { quarterOfAnHourAgo, tellClient } from "@/lib/tell-client";
 
 const bodySchema = z
   .object({
@@ -15,7 +18,7 @@ const bodySchema = z
     attachmentName: z.string().trim().max(200).optional().or(z.literal("")),
   })
   .refine((d) => d.body.length > 0 || !!d.attachmentUrl, {
-    message: "Write something or attach a file.",
+    message: "Write something or add a file first.",
   });
 
 // Client sends a message to "the studio" generally, recipientId stays
@@ -30,6 +33,17 @@ export async function sendDirectMessage(formData: FormData) {
     attachmentName: formData.get("attachmentName") ?? "",
   });
   if (!parsed.success) throw new Error(parsed.error.issues[0]?.message ?? "Invalid input.");
+
+  // Someone who writes five short messages in a row gives us one email, not five.
+  const alreadyTold = await prisma.message.count({
+    where: {
+      senderId: session.user.id,
+      recipientId: null,
+      projectId: null,
+      readAt: null,
+      createdAt: { gt: quarterOfAnHourAgo() },
+    },
+  });
 
   await prisma.message.create({
     data: {
@@ -49,10 +63,23 @@ export async function sendDirectMessage(formData: FormData) {
     attachmentName: parsed.data.attachmentName || null,
   });
 
-  await notifyAdminsPush({
-    title: `New message from ${session.user.name ?? "a client"}`,
-    body: (parsed.data.body || "Sent an attachment").slice(0, 100),
-    url: "/admin/inbox",
+  const { user } = session;
+  const from = user.name ?? "a client";
+  const page = `/admin/messages/${user.id}`;
+  after(async () => {
+    await notifyAdminsPush({
+      title: `New message from ${from}`,
+      body: (parsed.data.body || "Sent an attachment").slice(0, 100),
+      url: page,
+    });
+    if (alreadyTold > 0) return;
+    await notifyStudio({
+      subject: `New message from ${from}`,
+      message: parsed.data.body,
+      rows: [["File", parsed.data.attachmentName]],
+      link: { href: `${siteBase()}${page}`, label: "Read and answer" },
+      replyTo: user.email ?? undefined,
+    });
   });
 
   revalidatePath("/dashboard/messages");
@@ -60,9 +87,6 @@ export async function sendDirectMessage(formData: FormData) {
   revalidatePath("/admin/inbox");
 }
 
-// Admin replies to a specific client, this both lands in that client's
-// inbox and creates a dashboard notification, satisfying "notify on next
-// login" without needing real-time infrastructure.
 const adminReplySchema = z
   .object({
     clientUserId: z.string().min(1),
@@ -71,9 +95,10 @@ const adminReplySchema = z
     attachmentName: z.string().trim().max(200).optional().or(z.literal("")),
   })
   .refine((d) => d.body.length > 0 || !!d.attachmentUrl, {
-    message: "Write something or attach a file.",
+    message: "Write something or add a file first.",
   });
 
+/** We write to one client: it lands in their messages, and they hear about it. */
 export async function sendAdminDirectReply(formData: FormData) {
   const session = await auth();
   if (!session || (session.user.role !== "ADMIN" && session.user.role !== "STAFF")) {
@@ -91,7 +116,7 @@ export async function sendAdminDirectReply(formData: FormData) {
   const { clientUserId, body, attachmentUrl, attachmentName } = parsed.data;
   const displayBody = body || "(attachment)";
 
-  const client = await prisma.user.findUnique({ where: { id: clientUserId } });
+  const client = await prisma.user.findUnique({ where: { id: clientUserId }, select: { id: true } });
   if (!client) throw new Error("Client not found.");
 
   await prisma.message.create({
@@ -104,27 +129,12 @@ export async function sendAdminDirectReply(formData: FormData) {
     },
   });
 
-  await prisma.notification.create({
-    data: {
-      userId: clientUserId,
-      title: "New message from NOBS AGENT",
-      body: displayBody.length > 120 ? `${displayBody.slice(0, 120)}...` : displayBody,
-      link: "/dashboard/messages",
-    },
-  });
-
-  if (process.env.BREVO_API_KEY && client.emailNotifications) {
-    await sendBrevoEmail({
-      to: [{ email: client.email, name: client.name }],
-      subject: "New message from NOBS AGENT",
-      htmlContent: `<p>${displayBody.replace(/\n/g, "<br>")}</p>`,
-    });
-  }
-
-  await sendPushToUser(clientUserId, {
+  await tellClient(clientUserId, {
     title: "New message from NOBS AGENT",
-    body: displayBody.length > 100 ? `${displayBody.slice(0, 100)}...` : displayBody,
-    url: "/dashboard/messages",
+    subject: "NOBS AGENT wrote to you",
+    text: body || `We sent you a file: ${attachmentName || "open your messages to see it"}`,
+    link: "/dashboard/messages",
+    button: "Read and answer",
   });
 
   revalidatePath(`/admin/messages/${clientUserId}`);

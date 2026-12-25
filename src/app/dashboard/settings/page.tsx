@@ -1,117 +1,112 @@
+import type { Metadata } from "next";
 import { auth } from "@/auth";
-import { prisma } from "@/lib/prisma";
-import { updateProfile, updateNotificationPreference } from "./actions";
 import { ChangePasswordForm } from "@/components/change-password-form";
+import { SavedForm } from "@/components/saved-form";
+import { T } from "@/lib/i18n/language-context";
+import { prisma } from "@/lib/prisma";
+import { updateNotificationPreference, updateProfile } from "./actions";
 
-async function getClientRecord(userId: string) {
-  try {
-    return await prisma.client.findUnique({ where: { userId } });
-  } catch {
-    return null;
-  }
-}
-
-async function getUserRecord(userId: string) {
-  try {
-    return await prisma.user.findUnique({ where: { id: userId } });
-  } catch {
-    return null;
-  }
-}
+export const metadata: Metadata = { title: "Settings" };
 
 export default async function SettingsPage() {
   const session = await auth();
-  const [client, user] = await Promise.all([
-    getClientRecord(session!.user.id),
-    getUserRecord(session!.user.id),
-  ]);
+  const user = await prisma.user.findUniqueOrThrow({
+    where: { id: session!.user.id },
+    select: { name: true, email: true, phone: true, emailNotifications: true, client: { select: { organization: true } } },
+  });
 
   return (
-    <div className="max-w-xl space-y-6">
-      <h1 className="font-[family-name:var(--font-display)] text-2xl font-medium">
-        Settings
+    <div className="grid max-w-2xl gap-6">
+      <h1 className="display-md">
+        <T>Settings</T>
       </h1>
 
-      <div className="glass rounded-2xl p-6">
-        <h2 className="mb-4 font-[family-name:var(--font-display)] text-lg font-medium">
-          Profile
+      <section className="glass rounded-2xl p-5 sm:p-7">
+        <h2 className="mb-5 text-xl font-bold">
+          <T>About you</T>
         </h2>
-        <form action={updateProfile} className="space-y-4">
+        <SavedForm action={updateProfile} button="Save" busy="Saving" done="Saved.">
           <div>
-            <label htmlFor="settings-name" className="mb-1.5 block text-xs font-medium text-[var(--color-slate)]">
-              Full name
+            <label htmlFor="settings-name" className="field-label">
+              <T>Your name</T>
             </label>
             <input
               id="settings-name"
               name="name"
-              defaultValue={session!.user.name ?? ""}
+              defaultValue={user.name}
               required
-              className="w-full rounded-lg border border-white/10 bg-white/5 px-4 py-2.5 text-sm outline-none transition focus:border-[var(--color-brass)]"
+              minLength={2}
+              maxLength={150}
+              autoComplete="name"
+              className="input"
+            />
+          </div>
+          {user.client && (
+            <div>
+              <label htmlFor="settings-organization" className="field-label">
+                <T>Your business (optional)</T>
+              </label>
+              <input
+                id="settings-organization"
+                name="organization"
+                defaultValue={user.client.organization ?? ""}
+                maxLength={150}
+                autoComplete="organization"
+                className="input"
+              />
+            </div>
+          )}
+          <div>
+            <label htmlFor="settings-phone" className="field-label">
+              <T>Your phone number</T>
+            </label>
+            <input
+              id="settings-phone"
+              name="phone"
+              type="tel"
+              defaultValue={user.phone ?? ""}
+              maxLength={20}
+              autoComplete="tel"
+              className="input"
             />
           </div>
           <div>
-            <label htmlFor="settings-organization" className="mb-1.5 block text-xs font-medium text-[var(--color-slate)]">
-              Organization
-            </label>
-            <input
-              id="settings-organization"
-              name="organization"
-              defaultValue={client?.organization ?? ""}
-              className="w-full rounded-lg border border-white/10 bg-white/5 px-4 py-2.5 text-sm outline-none transition focus:border-[var(--color-brass)]"
-            />
-          </div>
-          <div>
-            <label htmlFor="settings-email" className="mb-1.5 block text-xs font-medium text-[var(--color-slate)]">
-              Email
-            </label>
-            <input
-              id="settings-email"
-              value={session!.user.email ?? ""}
-              disabled
-              className="w-full rounded-lg border border-white/10 bg-white/5 px-4 py-2.5 text-sm text-[var(--color-slate)] outline-none"
-            />
-            <p className="mt-1 text-xs text-[var(--color-slate)]">
-              Contact the studio to change your email address.
+            <p className="field-label">
+              <T>Your email</T>
+            </p>
+            <p className="[overflow-wrap:anywhere]">{user.email}</p>
+            <p className="mt-1 text-muted">
+              <T>Write to us if it has to change.</T>
             </p>
           </div>
-          <button
-            type="submit"
-            className="inline-flex items-center gap-2 rounded-full bg-[var(--color-brass)] px-5 py-2.5 text-sm font-medium text-[var(--color-ink)] transition hover:opacity-90"
-          >
-            Save profile
-          </button>
-        </form>
-      </div>
+        </SavedForm>
+      </section>
 
-      <div className="glass rounded-2xl p-6">
-        <h2 className="mb-4 font-[family-name:var(--font-display)] text-lg font-medium">
-          Password
+      <section className="glass rounded-2xl p-5 sm:p-7">
+        <h2 className="mb-5 text-xl font-bold">
+          <T>Password</T>
         </h2>
         <ChangePasswordForm />
-      </div>
+      </section>
 
-      <div className="glass rounded-2xl p-6">
-        <h2 className="mb-4 font-[family-name:var(--font-display)] text-lg font-medium">
-          Notifications
+      <section className="glass rounded-2xl p-5 sm:p-7">
+        <h2 className="mb-5 text-xl font-bold">
+          <T>Emails</T>
         </h2>
-        <form action={updateNotificationPreference}>
-          <label className="flex items-center gap-3 text-sm">
+        <SavedForm action={updateNotificationPreference} button="Save" busy="Saving" done="Saved." look="btn-line">
+          <label className="flex items-start gap-3">
             <input
               type="checkbox"
               name="emailNotifications"
-              defaultChecked={user?.emailNotifications !== false}
-              className="h-4 w-4 accent-[var(--color-brass)]"
+              defaultChecked={user.emailNotifications}
+              className="mt-0.5 h-6 w-6 shrink-0 accent-accent"
             />
-            Email me about project updates and payment confirmations
+            <span>
+              <T>Email me when there is a new message here. Receipts always come by email.</T>
+            </span>
           </label>
-          <button
-            type="submit"
-            className="mt-4 inline-flex items-center gap-2 rounded-full border border-[var(--color-line)] px-5 py-2.5 text-sm font-medium transition hover:border-[var(--color-brass)]"
-          >
-            Save preference
-          </button>
-        </form>
-      </div>
+        </SavedForm>
+      </section>
     </div>
   );
 }

@@ -1,239 +1,111 @@
-import { isGoogleAnalyticsConfigured, getGA4Summary, type GA4Summary } from "@/lib/google-analytics-data";
+import type { Metadata } from "next";
+import { Ranking } from "@/components/admin/ranking";
+import { VisitsChart } from "@/components/admin/visits-chart";
+import { getGA4Summary, isGoogleAnalyticsConfigured, type GA4Summary } from "@/lib/google-analytics-data";
 
-function formatSeconds(sec: number) {
-  const minutes = Math.floor(sec / 60);
-  const seconds = Math.round(sec % 60);
-  if (minutes > 0) return `${minutes}m ${seconds}s`;
-  return `${seconds}s`;
+export const metadata: Metadata = { title: "Google Analytics" };
+
+const n = (value: number) => value.toLocaleString("en-NG");
+
+function howLong(seconds: number): string {
+  const minutes = Math.floor(seconds / 60);
+  const rest = `${Math.round(seconds % 60)}s`;
+  return minutes > 0 ? `${minutes}m ${rest}` : rest;
 }
 
-function StatCard({ label, value, sub }: { label: string; value: string; sub?: string }) {
+function HowToConnect() {
   return (
-    <div className="glass overflow-hidden rounded-2xl p-6">
-      <p className="text-xs uppercase tracking-wider text-[var(--color-slate)]">{label}</p>
-      <p className="mt-2 break-words font-[family-name:var(--font-mono)] text-2xl text-[var(--color-brass)] sm:text-3xl">
-        {value}
+    <div className="glass max-w-3xl rounded-2xl p-5 sm:p-6">
+      <h2 className="text-xl font-bold">Not connected</h2>
+      <p className="mt-2 max-w-[62ch] text-muted">
+        Our own count works without this. If you also want Google’s numbers here, this has to be done once:
       </p>
-      {sub && <p className="mt-1 text-xs text-[var(--color-slate)]">{sub}</p>}
-    </div>
-  );
-}
-
-function RankedList({
-  title,
-  rows,
-}: {
-  title: string;
-  rows: { label: string; value: number }[];
-}) {
-  const max = Math.max(1, ...rows.map((r) => r.value));
-  return (
-    <div className="glass rounded-2xl p-6">
-      <h2 className="mb-4 font-[family-name:var(--font-display)] text-lg font-medium">{title}</h2>
-      {rows.length === 0 ? (
-        <p className="text-sm text-[var(--color-slate)]">No data for this period yet.</p>
-      ) : (
-        <div className="space-y-3">
-          {rows.map((r) => (
-            <div key={r.label}>
-              <div className="flex items-center justify-between text-sm">
-                <span className="truncate text-[var(--color-slate)]">{r.label}</span>
-                <span className="shrink-0 font-[family-name:var(--font-mono)] text-[var(--color-brass)]">
-                  {r.value.toLocaleString()}
-                </span>
-              </div>
-              <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-white/5">
-                <div
-                  className="h-full rounded-full bg-[var(--color-brass)]"
-                  style={{ width: `${Math.max(4, (r.value / max) * 100)}%` }}
-                />
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function TrendChart({ data }: { data: GA4Summary["dailyTrend"] }) {
-  const width = 800;
-  const height = 200;
-  const padding = 24;
-  const max = Math.max(1, ...data.map((d) => d.activeUsers));
-
-  const points = data.map((d, i) => {
-    const x = padding + (i / Math.max(1, data.length - 1)) * (width - padding * 2);
-    const y = height - padding - (d.activeUsers / max) * (height - padding * 2);
-    return { x, y, ...d };
-  });
-  const linePath = points.map((p, i) => `${i === 0 ? "M" : "L"} ${p.x} ${p.y}`).join(" ");
-  const areaPath = `${linePath} L ${points[points.length - 1]?.x ?? 0} ${height - padding} L ${points[0]?.x ?? 0} ${height - padding} Z`;
-
-  return (
-    <div className="glass mt-8 rounded-2xl p-6">
-      <h2 className="font-[family-name:var(--font-display)] text-lg font-medium">
-        Active users, last 30 days
-      </h2>
-      <div className="mt-6 overflow-x-auto">
-        <svg viewBox={`0 0 ${width} ${height}`} className="w-full min-w-[600px]" preserveAspectRatio="none">
-          <defs>
-            <linearGradient id="gaFill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="var(--color-brass)" stopOpacity="0.35" />
-              <stop offset="100%" stopColor="var(--color-brass)" stopOpacity="0" />
-            </linearGradient>
-          </defs>
-          <path d={areaPath} fill="url(#gaFill)" />
-          <path d={linePath} fill="none" stroke="var(--color-brass)" strokeWidth="2" />
-          {points.map((p) => (
-            <circle key={p.date} cx={p.x} cy={p.y} r="2.5" fill="var(--color-brass)">
-              <title>
-                {p.date}: {p.activeUsers} active user{p.activeUsers === 1 ? "" : "s"}
-              </title>
-            </circle>
-          ))}
-        </svg>
-      </div>
-    </div>
-  );
-}
-
-function SetupInstructions() {
-  return (
-    <div className="glass mt-6 rounded-2xl p-6">
-      <h2 className="font-[family-name:var(--font-display)] text-lg font-medium">
-        Not connected yet
-      </h2>
-      <p className="mt-2 max-w-2xl text-sm text-[var(--color-slate)]">
-        This pulls real numbers straight from your GA4 property using the Google Analytics Data
-        API. It needs a Google Cloud service account with read access to your property — a
-        one-time setup:
-      </p>
-      <ol className="mt-4 max-w-2xl list-decimal space-y-2 pl-5 text-sm text-[var(--color-slate)]">
+      <ol className="mt-4 max-w-[62ch] list-decimal space-y-2 ps-6">
         <li>
-          Go to{" "}
-          <span className="text-[var(--color-paper)]">console.cloud.google.com</span>, create (or
-          pick) a project, then enable the <span className="text-[var(--color-paper)]">Google
-          Analytics Data API</span> for it.
+          On console.cloud.google.com, open or create a project and turn on the <strong>Google Analytics Data API</strong>.
         </li>
         <li>
-          In that project, go to <span className="text-[var(--color-paper)]">IAM &amp; Admin →
-          Service Accounts → Create service account</span>. Any name is fine — it only needs to
-          read Analytics data.
+          Under IAM &amp; Admin, Service Accounts, create a service account. Then open Keys, Add key, Create new key,
+          JSON. A file downloads. Keep it private: it opens your numbers to anyone who has it.
         </li>
         <li>
-          Open the new service account → <span className="text-[var(--color-paper)]">Keys → Add
-          key → Create new key → JSON</span>. This downloads a JSON file — keep it private, it&apos;s
-          a real credential.
+          On analytics.google.com, open Admin, Property Access Management, and add the <strong>client_email</strong> from
+          that file as a Viewer.
         </li>
         <li>
-          In <span className="text-[var(--color-paper)]">analytics.google.com</span>, go to{" "}
-          <span className="text-[var(--color-paper)]">Admin → Property Access Management</span>{" "}
-          (under the property, not the account) → add the service account&apos;s email (the
-          <code className="mx-1 rounded bg-white/5 px-1.5 py-0.5 text-xs">client_email</code>
-          field in that JSON file) as a <span className="text-[var(--color-paper)]">Viewer</span>.
-        </li>
-        <li>
-          Send me: the property&apos;s numeric <span className="text-[var(--color-paper)]">Property
-          ID</span> (Admin → Property details, not the G-XXXXXXXXXX Measurement ID), and the{" "}
-          <code className="mx-1 rounded bg-white/5 px-1.5 py-0.5 text-xs">client_email</code> and{" "}
-          <code className="mx-1 rounded bg-white/5 px-1.5 py-0.5 text-xs">private_key</code> fields
-          from the JSON file.
+          On vercel.com, open the project, Settings, Environment Variables, and add three values yourself:{" "}
+          <strong>GOOGLE_ANALYTICS_PROPERTY_ID</strong> (the number under Admin, Property details),{" "}
+          <strong>GOOGLE_ANALYTICS_CLIENT_EMAIL</strong> and <strong>GOOGLE_ANALYTICS_PRIVATE_KEY</strong> (both from the
+          file). Then deploy again.
         </li>
       </ol>
+      <p className="mt-4 font-semibold">Never send the file or the private key to anyone in a message.</p>
     </div>
   );
 }
 
 export default async function GoogleAnalyticsPage() {
-  if (!isGoogleAnalyticsConfigured()) {
-    return (
-      <div>
-        <h1 className="font-[family-name:var(--font-display)] text-2xl font-medium">
-          Google Analytics
-        </h1>
-        <p className="mt-2 max-w-lg text-sm text-[var(--color-slate)]">
-          Real GA4 numbers for your site, pulled directly from your Google Analytics property.
-        </p>
-        <SetupInstructions />
-      </div>
-    );
-  }
+  if (!isGoogleAnalyticsConfigured()) return <HowToConnect />;
 
-  let data: GA4Summary | null = null;
-  let error: string | null = null;
+  let data: GA4Summary;
   try {
     data = await getGA4Summary();
   } catch (err) {
-    error = err instanceof Error ? err.message : "Something went wrong.";
-  }
-
-  if (!data) {
+    console.error("[google analytics]", err);
     return (
-      <div>
-        <h1 className="font-[family-name:var(--font-display)] text-2xl font-medium">
-          Google Analytics
-        </h1>
-        <div className="glass mt-6 rounded-xl p-4 text-sm text-red-400">
-          Couldn&apos;t load Google Analytics data: {error}
-        </div>
+      <div className="glass max-w-3xl rounded-2xl p-5 sm:p-6">
+        <h2 className="text-xl font-bold">Google did not answer</h2>
+        <p className="mt-2 max-w-[62ch] text-muted">
+          Load this page again in a minute. If it stays like this, the key or the access given to it may have changed.
+        </p>
+        <p className="mt-3 break-words text-bad">{err instanceof Error ? err.message : "No reason given."}</p>
       </div>
     );
   }
 
+  const numbers = [
+    { label: "people on the site right now", value: n(data.realtimeActiveUsers) },
+    { label: "people", value: n(data.activeUsers28d) },
+    { label: "of them new", value: n(data.newUsers28d) },
+    { label: "visits", value: n(data.sessions28d) },
+    { label: "pages opened", value: n(data.pageViews28d) },
+    { label: "of visits did something", value: `${data.engagementRate28d.toFixed(0)}%` },
+    { label: "for one visit", value: howLong(data.avgEngagementTimeSec) },
+  ];
+  const lists = [
+    { title: "What they open", rows: data.topPages.map((p) => ({ name: p.path, visits: p.views })) },
+    { title: "How they came", rows: data.channels.map((c) => ({ name: c.channel, visits: c.sessions })) },
+    { title: "On what", rows: data.devices.map((d) => ({ name: d.device, visits: d.users })) },
+    { title: "From which country", rows: data.countries.map((c) => ({ name: c.country, visits: c.users })) },
+  ];
+
   return (
-    <div>
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="font-[family-name:var(--font-display)] text-2xl font-medium">
-          Google Analytics
-        </h1>
-        <p className="text-sm text-[var(--color-slate)]">
-          <span className="text-[var(--color-brass)]">{data.realtimeActiveUsers}</span> on the site
-          right now
-        </p>
-      </div>
-      <p className="mt-2 max-w-lg text-sm text-[var(--color-slate)]">
-        Live from your GA4 property, last 28 days unless noted.
-      </p>
-
-      <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard label="Active users" value={data.activeUsers28d.toLocaleString()} sub="last 28 days" />
-        <StatCard label="New users" value={data.newUsers28d.toLocaleString()} sub="last 28 days" />
-        <StatCard label="Sessions" value={data.sessions28d.toLocaleString()} sub="last 28 days" />
-        <StatCard label="Page views" value={data.pageViews28d.toLocaleString()} sub="last 28 days" />
-        <StatCard
-          label="Engaged sessions"
-          value={data.engagedSessions28d.toLocaleString()}
-          sub="last 28 days"
+    <div className="grid gap-5">
+      <p className="text-muted">Google’s numbers for the last 28 days.</p>
+      <ul className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        {numbers.map((number) => (
+          <li key={number.label} className="glass rounded-2xl p-5">
+            <p className="text-3xl font-bold tabular-nums">{number.value}</p>
+            <p className="text-muted">{number.label}</p>
+          </li>
+        ))}
+      </ul>
+      <section className="glass rounded-2xl p-5 sm:p-6">
+        <h2 className="mb-7 text-xl font-bold">People a day, the last 30 days</h2>
+        <VisitsChart
+          days={data.dailyTrend.map((d) => ({
+            day: `${d.date.slice(0, 4)}-${d.date.slice(4, 6)}-${d.date.slice(6, 8)}`,
+            visits: d.activeUsers,
+          }))}
         />
-        <StatCard label="Engagement rate" value={`${data.engagementRate28d.toFixed(1)}%`} />
-        <StatCard
-          label="Avg. engagement time"
-          value={formatSeconds(data.avgEngagementTimeSec)}
-          sub="per session"
-        />
-        <StatCard label="Right now" value={data.realtimeActiveUsers.toLocaleString()} sub="active users" />
-      </div>
-
-      <TrendChart data={data.dailyTrend} />
-
-      <div className="mt-8 grid gap-4 lg:grid-cols-2">
-        <RankedList
-          title="Top pages"
-          rows={data.topPages.map((p) => ({ label: p.path, value: p.views }))}
-        />
-        <RankedList
-          title="Traffic channels"
-          rows={data.channels.map((c) => ({ label: c.channel, value: c.sessions }))}
-        />
-        <RankedList
-          title="Devices"
-          rows={data.devices.map((d) => ({ label: d.device, value: d.users }))}
-        />
-        <RankedList
-          title="Countries"
-          rows={data.countries.map((c) => ({ label: c.country, value: c.users }))}
-        />
+      </section>
+      <div className="grid gap-5 lg:grid-cols-2">
+        {lists.map((list) => (
+          <section key={list.title} className="glass rounded-2xl p-5 sm:p-6">
+            <h2 className="mb-5 text-xl font-bold">{list.title}</h2>
+            <Ranking rows={list.rows} empty="Nothing in this time." />
+          </section>
+        ))}
       </div>
     </div>
   );

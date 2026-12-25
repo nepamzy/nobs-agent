@@ -2,6 +2,7 @@
 
 import { useRouter, usePathname } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
+import { useLanguage } from "@/lib/i18n/language-context";
 
 // Real browser back only when the visitor actually navigated here from
 // somewhere else on the site — that's the only case where history.back()
@@ -13,6 +14,7 @@ import { ArrowLeft } from "lucide-react";
 export function BackButton() {
   const router = useRouter();
   const pathname = usePathname();
+  const { tx } = useLanguage();
 
   if (pathname === "/") return null;
 
@@ -35,11 +37,11 @@ export function BackButton() {
     <button
       type="button"
       onClick={handleBack}
-      aria-label="Go back"
-      title="Go back"
-      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/5 text-[var(--color-paper)] transition hover:border-[var(--color-brass)] hover:text-[var(--color-brass)]"
+      aria-label={tx("Go back")}
+      title={tx("Go back")}
+      className="-ms-2.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-fg transition hover:bg-field-strong"
     >
-      <ArrowLeft size={17} />
+      <ArrowLeft size={21} className="rtl:rotate-180" />
     </button>
   );
 }

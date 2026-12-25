@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { sendBrevoEmail } from "@/lib/brevo";
-import { buildPartnerSuspendedForInactivityHtml } from "@/lib/partner-email";
+import { partnerPaused } from "@/lib/partner-email";
 import { promoteNextWaitlistEntry } from "@/lib/referral-partner-waitlist";
 import { sendPartnerWelcomeEmail } from "@/lib/send-partner-welcome-email";
 
@@ -23,8 +23,7 @@ export async function suspendPartnerAndPromoteNext(params: {
   if (params.reason === "inactivity" && process.env.BREVO_API_KEY) {
     await sendBrevoEmail({
       to: [{ email: params.partnerEmail, name: params.partnerName }],
-      subject: "Your NOBS Agent referral partner seat has been paused",
-      htmlContent: buildPartnerSuspendedForInactivityHtml({ name: params.partnerName }),
+      ...partnerPaused({ partnerName: params.partnerName }),
     }).catch((err) => console.error("[suspendPartnerAndPromoteNext] inactivity email failed", err));
   }
 

@@ -2,6 +2,7 @@ import NextAuth, { CredentialsSignin } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
+import { findAccountId } from "@/lib/find-account";
 import { prisma } from "@/lib/prisma";
 import { authConfig } from "@/auth.config";
 
@@ -20,7 +21,7 @@ class AccountSuspendedError extends CredentialsSignin {
 
 // This file is the Node-runtime auth config: it's the only place the
 // Credentials provider (and therefore Prisma + bcrypt) is wired up. Import
-// it from server components and API routes, never from middleware.ts,
+// it from server components and API routes, never from proxy.ts,
 // which must stay on `authConfig` alone to stay Edge-compatible.
 export const { handlers, auth, signIn, signOut } = NextAuth({
   ...authConfig,
@@ -35,10 +36,13 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         if (!parsed.success) return null;
         const { email, password } = parsed.data;
 
-        const user = await prisma.user.findUnique({
-          where: { email },
-          include: { referralPartner: { select: { suspended: true } } },
-        });
+        const id = await findAccountId(email);
+        const user = id
+          ? await prisma.user.findUnique({
+              where: { id },
+              include: { referralPartner: { select: { suspended: true } } },
+            })
+          : null;
         if (!user) return null;
 
         const valid = await bcrypt.compare(password, user.passwordHash);

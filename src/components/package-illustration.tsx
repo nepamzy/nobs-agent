@@ -1,21 +1,36 @@
-// The banner shown at the top of each package card on /pricing. One image per
-// package in public/packages/, named after the package (see slugOf below).
-// Plain <img>: they are static, already compressed WebP files.
+import { packageSlug } from "@/lib/package-slug";
 
-function slugOf(name: string) {
-  return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-}
-
-export function PackageIllustration({ name }: { name: string }) {
+// One poster per package in public/posters, named after the package, in two
+// widths: 1376 and 720 pixels. Always next to the package's name, so there is
+// no alt text to repeat. Plain <img>: they are static, already compressed
+// WebP files.
+export function PackageIllustration({
+  name,
+  sizes = "(min-width: 1024px) 38rem, (min-width: 640px) 48vw, 88vw",
+  className = "",
+  first = false,
+}: {
+  name: string;
+  /** How wide the picture is shown, so phones load the small file. */
+  sizes?: string;
+  className?: string;
+  /** Loads it at once: only for a poster at the top of the page. */
+  first?: boolean;
+}) {
+  const file = `/posters/${packageSlug(name)}`;
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
-      src={`/packages/${slugOf(name)}.webp`}
-      alt={name}
-      width={1280}
-      height={720}
-      loading="lazy"
-      className="block h-auto w-full rounded-xl border border-white/10"
+      src={`${file}.webp`}
+      srcSet={`${file}-small.webp 720w, ${file}.webp 1376w`}
+      sizes={sizes}
+      alt=""
+      width={1376}
+      height={768}
+      loading={first ? "eager" : "lazy"}
+      fetchPriority={first ? "high" : undefined}
+      decoding="async"
+      className={`block h-auto w-full ${className}`}
     />
   );
 }

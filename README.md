@@ -82,9 +82,9 @@ brief asks for, plus a schema and roadmap for the rest:
 - GitHub Actions CI (`.github/workflows/ci.yml`): lint, typecheck, build on
   every push/PR.
 - **Auth (Auth.js v5)**: Credentials provider backed by Prisma + bcrypt,
-  JWT sessions with `role` embedded, `middleware.ts` gating `/admin`
+  JWT sessions with `role` embedded, `src/proxy.ts` gating `/admin`
   (ADMIN/STAFF only) and `/portal` (any authenticated user). Split into
-  `src/auth.config.ts` (Edge-safe, used by middleware) and `src/auth.ts`
+  `src/auth.config.ts` (Edge-safe, used by the proxy) and `src/auth.ts`
   (Node runtime, used by server components/API routes) — this split isn't
   cosmetic: Prisma Client cannot run on the Edge runtime, and a full build
   in this sandbox caught that as a real bundling error before it became a

@@ -6,18 +6,19 @@ import { z } from "zod";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { sendBrevoEmail } from "@/lib/brevo";
-import { getSiteUrl } from "@/lib/env";
-import { buildReceiptHtml } from "@/lib/receipt";
+import { afterPayment } from "@/lib/after-payment";
 import { buildBookingEmail } from "@/lib/booking-emails";
 import { OTHER_SERVICE_OPTION } from "@/lib/booking-budget-options";
-import { prepareReceiptDelivery } from "@/lib/payment-receipt";
-import { notifyFlowmint } from "@/lib/flowmint";
+import { moneyOf } from "@/lib/booking-money";
+import { confirmEmailUrl } from "@/lib/email-confirm";
+import { contactEmail, siteBase } from "@/lib/email-layout";
+import { accountOf } from "@/lib/my-bookings";
+import { buildPriceAgreedEmail } from "@/lib/price-agreed-email";
 import { sendPushToUser } from "@/lib/push";
 import { recordReferralCommissionIfApplicable, type CommissionEmailData } from "@/lib/referral-commission";
-import { buildCommissionEarnedHtml, buildOverrideCommissionEarnedHtml } from "@/lib/partner-email";
 import { createBookingCalendarEvent } from "@/lib/google-calendar";
-import { toMinorUnits, fromMinorUnits, formatMajorAmount } from "@/lib/booking-currencies";
-import type { BookingStatus } from "@prisma/client";
+import { toMinorUnits } from "@/lib/booking-currencies";
+import type { Booking, BookingStatus } from "@prisma/client";
 
 // ---------- Manually logging a booking taken outside the site ----------
 // For a client who called, messaged on WhatsApp, or was booked in person —
@@ -43,9 +44,7 @@ const manualBookingSchema = z.object({
   budgetMin: z.string().trim().optional().or(z.literal("")),
   budgetMax: z.string().trim().optional().or(z.literal("")),
   meetingType: z.enum(["video", "phone", "in-person"]),
-  scheduledFor: z.string().refine((v) => !Number.isNaN(Date.parse(v)), {
-    message: "Pick a valid date and time.",
-  }),
+  scheduledFor: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/, "Pick a date and a time."),
   notes: z.string().trim().max(3000).optional().or(z.literal("")),
 });
 
@@ -64,7 +63,7 @@ export type CreateBookingManuallyResult = { ok: true } | { ok: false; error: str
 export async function createBookingManually(formData: FormData): Promise<CreateBookingManuallyResult> {
   const session = await auth();
   if (!session || (session.user.role !== "ADMIN" && session.user.role !== "STAFF")) {
-    return { ok: false, error: "Not authorized." };
+    return { ok: false, error: "Sign in again as an admin." };
   }
 
   const parsed = manualBookingSchema.safeParse({
@@ -83,11 +82,13 @@ export async function createBookingManually(formData: FormData): Promise<CreateB
     notes: formData.get("notes"),
   });
   if (!parsed.success) {
-    return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid input." };
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Check what you entered." };
   }
 
   const { fullName, email, clientId, meetingType, scheduledFor, notes } = parsed.data;
-  const scheduledDate = new Date(scheduledFor);
+  // The time in Nigeria, stored the way every booking is (nigeria-time.ts).
+  const scheduledDate = new Date(`${scheduledFor.slice(0, 16)}:00Z`);
+  if (Number.isNaN(scheduledDate.getTime())) return { ok: false, error: "Pick a date and a time." };
 
   // What they want built: the picked package, or what was written in.
   let serviceInterest = parsed.data.serviceInterest;
@@ -114,25 +115,31 @@ export async function createBookingManually(formData: FormData): Promise<CreateB
   }
 
   try {
-    // Link the booking to the client's account so it shows in their own
-    // dashboard: the client picked from the list wins, otherwise the account
-    // with this email. A phone-in lead with no account yet just gets
-    // userId/clientId left null, same as any other unlinked booking.
+    // Link the booking to the client's account so it shows on their own page:
+    // the client picked from the list, or the account that confirmed this
+    // email. An account with this email that never confirmed it gets a link
+    // that does so, because anyone could have signed up with the address.
     let linkedUserId: string | undefined;
     let linkedClientId: string | undefined;
+    let pageUrl: string | null = null;
     if (clientId) {
       const picked = await prisma.client.findUnique({ where: { id: clientId } });
       if (!picked) return { ok: false, error: "That client could not be found. Pick again." };
       linkedClientId = picked.id;
       linkedUserId = picked.userId ?? undefined;
     } else {
-      const existingUser = await prisma.user.findUnique({ where: { email } });
-      const existingClient = existingUser
-        ? await prisma.client.findUnique({ where: { userId: existingUser.id } })
-        : null;
-      linkedUserId = existingUser?.id;
-      linkedClientId = existingClient?.id;
+      const account = await prisma.user.findFirst({
+        where: { email: { equals: email, mode: "insensitive" }, deletedAt: null },
+        select: { id: true, email: true, emailConfirmedAt: true, client: { select: { id: true } } },
+      });
+      if (account?.emailConfirmedAt) {
+        linkedUserId = account.id;
+        linkedClientId = account.client?.id;
+      } else if (account) {
+        pageUrl = confirmEmailUrl(account);
+      }
     }
+    if (linkedUserId) pageUrl = `${siteBase()}/dashboard`;
 
     const booking = await prisma.booking.create({
       data: {
@@ -162,7 +169,7 @@ export async function createBookingManually(formData: FormData): Promise<CreateB
         scheduledFor: scheduledDate,
         notes: notes || null,
         bookedBy: "team",
-        hasAccount: Boolean(linkedUserId),
+        pageUrl,
       });
       after(() =>
         sendBrevoEmail({
@@ -170,7 +177,7 @@ export async function createBookingManually(formData: FormData): Promise<CreateB
           subject: mail.subject,
           htmlContent: mail.html,
           textContent: mail.text,
-          replyTo: process.env.NEXT_PUBLIC_CONTACT_EMAIL?.trim() || "nobsagent0@gmail.com",
+          replyTo: contactEmail(),
         }).catch((err) => console.error("[createBookingManually] client email failed", err))
       );
     }
@@ -211,10 +218,10 @@ export async function deleteBooking(formData: FormData) {
   const id = formData.get("id");
   if (typeof id !== "string") throw new Error("Missing booking id.");
 
-  // BookingPayment and BookingFile rows reference this booking without
-  // cascade delete, so they have to go first or the delete below fails on the
-  // foreign key (a booking with an attached file could not be deleted).
+  // Payments, partner commission on them and files point at this booking, so
+  // they go first or the database refuses to delete it.
   await prisma.$transaction([
+    prisma.referralCommission.deleteMany({ where: { bookingPayment: { bookingId: id } } }),
     prisma.bookingPayment.deleteMany({ where: { bookingId: id } }),
     prisma.bookingFile.deleteMany({ where: { bookingId: id } }),
     prisma.booking.delete({ where: { id } }),
@@ -236,19 +243,61 @@ export async function updateBookingStatus(formData: FormData) {
 
   await prisma.booking.update({ where: { id }, data: { status } });
   revalidatePath("/admin/bookings");
+  revalidatePath(`/admin/bookings/${id}`);
+}
+
+/** What a form on the booking page gets back. The error is shown to the person. */
+export type Saved = { ok: true } | { ok: false; error: string };
+
+/** Tells the client what we agreed on and where to pay the first part. */
+async function tellPriceAgreed(booking: Booking) {
+  const money = moneyOf(booking);
+  const path = `/pay/${booking.id}`;
+  const total = money.show(money.total);
+  const first = money.show(money.deposit);
+
+  const accountId = await accountOf(booking);
+  if (accountId) {
+    // A price that was agreed again replaces the one before it.
+    await prisma.notification.updateMany({ where: { link: path, readAt: null }, data: { readAt: new Date() } });
+    const title = `${booking.serviceInterest} is confirmed`;
+    const text = `Pay the first ${first} and we start the work.`;
+    await prisma.notification.create({ data: { userId: accountId, title, body: text, link: path } });
+    await sendPushToUser(accountId, { title, body: text, url: path });
+  }
+
+  if (process.env.BREVO_API_KEY) {
+    const mail = buildPriceAgreedEmail({
+      name: booking.fullName,
+      project: booking.serviceInterest,
+      total,
+      first,
+      percentage: booking.depositPercentage ?? 45,
+      payUrl: `${siteBase()}${path}`,
+    });
+    // The price is saved by now. If the email is refused, the admin page still
+    // shows the booking as confirmed, with its payment link to send by hand.
+    await sendBrevoEmail({
+      to: [{ email: booking.email, name: booking.fullName }],
+      subject: mail.subject,
+      htmlContent: mail.html,
+      textContent: mail.text,
+      replyTo: contactEmail(),
+    }).catch((err) => console.error("[bookings] price email failed", err));
+  }
 }
 
 const confirmSchema = z.object({
   id: z.string().min(1),
-  agreedAmountNaira: z.coerce.number().positive("Enter the agreed price."),
+  agreedAmountNaira: z.coerce.number().positive("Enter the price you agreed."),
   // 45% is the floor per studio policy, admin can require more, never less.
-  depositPercentage: z.coerce.number().min(45, "Deposit must be at least 45%.").max(100),
+  depositPercentage: z.coerce.number().min(45, "The first part has to be 45% or more.").max(100),
 });
 
-export async function confirmBookingWithDeposit(formData: FormData) {
+export async function confirmBookingWithDeposit(formData: FormData): Promise<Saved> {
   const session = await auth();
   if (!session || (session.user.role !== "ADMIN" && session.user.role !== "STAFF")) {
-    throw new Error("Not authorized.");
+    return { ok: false, error: "Sign in again as an admin." };
   }
 
   const parsed = confirmSchema.safeParse({
@@ -256,7 +305,7 @@ export async function confirmBookingWithDeposit(formData: FormData) {
     agreedAmountNaira: formData.get("agreedAmountNaira"),
     depositPercentage: formData.get("depositPercentage"),
   });
-  if (!parsed.success) throw new Error(parsed.error.issues[0]?.message ?? "Invalid input.");
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Check what you entered." };
 
   const { id, agreedAmountNaira, depositPercentage } = parsed.data;
 
@@ -281,39 +330,11 @@ export async function confirmBookingWithDeposit(formData: FormData) {
     },
   });
 
-  const payUrl = `${getSiteUrl()}/pay/${booking.id}`;
-  const depositNaira = (depositAmount / 100).toLocaleString("en-NG");
-
-  // If this booking's email matches an existing account, drop a
-  // notification in their dashboard inbox too, not just email, so the
-  // "continue from either inbox or email" requirement actually works.
-  const matchingUser = await prisma.user.findUnique({ where: { email: booking.email } });
-  if (matchingUser) {
-    await prisma.notification.create({
-      data: {
-        userId: matchingUser.id,
-        title: "Your project is confirmed",
-        body: `A deposit of ₦${depositNaira} (${depositPercentage}%) is required before work begins.`,
-        link: `/pay/${booking.id}`,
-      },
-    });
-  }
-
-  if (process.env.BREVO_API_KEY) {
-    await sendBrevoEmail({
-      to: [{ email: booking.email, name: booking.fullName }],
-      subject: "Your project is confirmed, next step: deposit",
-      htmlContent: `
-        <p>Hi ${booking.fullName.split(" ")[0]},</p>
-        <p>Your project is confirmed. The agreed total is ₦${(agreedAmount / 100).toLocaleString("en-NG")}.</p>
-        <p>To get started, a deposit of <strong>₦${depositNaira}</strong> (${depositPercentage}%) is required.</p>
-        <p><a href="${payUrl}" style="display:inline-block;background:#e4b343;color:#0b0d12;padding:10px 20px;border-radius:999px;text-decoration:none;font-weight:600;">Continue to payment</a></p>
-        <p>Once it's received, we'll begin work right away.</p>
-      `,
-    });
-  }
+  await tellPriceAgreed(booking);
 
   revalidatePath("/admin/bookings");
+  revalidatePath(`/admin/bookings/${id}`);
+  return { ok: true };
 }
 
 // ---------- Confirming a non-NGN booking ----------
@@ -327,14 +348,14 @@ export async function confirmBookingWithDeposit(formData: FormData) {
 
 const confirmInternationalSchema = z.object({
   id: z.string().min(1),
-  agreedAmountMajor: z.coerce.number().positive("Enter the agreed price."),
-  depositPercentage: z.coerce.number().min(45, "Deposit must be at least 45%.").max(100),
+  agreedAmountMajor: z.coerce.number().positive("Enter the price you agreed."),
+  depositPercentage: z.coerce.number().min(45, "The first part has to be 45% or more.").max(100),
 });
 
-export async function confirmInternationalBookingWithDeposit(formData: FormData) {
+export async function confirmInternationalBookingWithDeposit(formData: FormData): Promise<Saved> {
   const session = await auth();
   if (!session || (session.user.role !== "ADMIN" && session.user.role !== "STAFF")) {
-    throw new Error("Not authorized.");
+    return { ok: false, error: "Sign in again as an admin." };
   }
 
   const parsed = confirmInternationalSchema.safeParse({
@@ -342,14 +363,14 @@ export async function confirmInternationalBookingWithDeposit(formData: FormData)
     agreedAmountMajor: formData.get("agreedAmountMajor"),
     depositPercentage: formData.get("depositPercentage"),
   });
-  if (!parsed.success) throw new Error(parsed.error.issues[0]?.message ?? "Invalid input.");
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Check what you entered." };
 
   const { id, agreedAmountMajor, depositPercentage } = parsed.data;
 
   const existing = await prisma.booking.findUnique({ where: { id }, select: { currency: true } });
-  if (!existing) throw new Error("Booking not found.");
+  if (!existing) return { ok: false, error: "This booking was deleted." };
   if (existing.currency === "NGN") {
-    throw new Error("This booking pays in Naira, use the Naira confirm form instead.");
+    return { ok: false, error: "This booking is in Naira. Load the page again." };
   }
 
   const internationalAgreedAmount = toMinorUnits(agreedAmountMajor, existing.currency);
@@ -367,65 +388,38 @@ export async function confirmInternationalBookingWithDeposit(formData: FormData)
     },
   });
 
-  const payUrl = `${getSiteUrl()}/pay/${booking.id}`;
-  const depositFormatted = formatMajorAmount(fromMinorUnits(internationalDepositAmount, booking.currency), booking.currency);
-  const totalFormatted = formatMajorAmount(agreedAmountMajor, booking.currency);
-
-  const matchingUser = await prisma.user.findUnique({ where: { email: booking.email } });
-  if (matchingUser) {
-    await prisma.notification.create({
-      data: {
-        userId: matchingUser.id,
-        title: "Your project is confirmed",
-        body: `A deposit of ${depositFormatted} (${depositPercentage}%) is required before work begins.`,
-        link: `/pay/${booking.id}`,
-      },
-    });
-  }
-
-  if (process.env.BREVO_API_KEY) {
-    await sendBrevoEmail({
-      to: [{ email: booking.email, name: booking.fullName }],
-      subject: "Your project is confirmed, next step: deposit",
-      htmlContent: `
-        <p>Hi ${booking.fullName.split(" ")[0]},</p>
-        <p>Your project is confirmed. The agreed total is ${totalFormatted}.</p>
-        <p>To get started, a deposit of <strong>${depositFormatted}</strong> (${depositPercentage}%) is required.</p>
-        <p><a href="${payUrl}" style="display:inline-block;background:#e4b343;color:#0b0d12;padding:10px 20px;border-radius:999px;text-decoration:none;font-weight:600;">Continue to payment</a></p>
-        <p>Once it's received, we'll begin work right away.</p>
-      `,
-    });
-  }
+  await tellPriceAgreed(booking);
 
   revalidatePath("/admin/bookings");
+  revalidatePath(`/admin/bookings/${id}`);
+  return { ok: true };
 }
 
 // ---------- Admin manual payment authorization ----------
 // The admin's word overrides Paystack: this records a payment (full or
 // partial) as authorized directly by admin, independent of any gateway
 // confirmation, pending, unconfirmed, or even failed. Everything after
-// this point (receipt, email, dashboard update) follows the exact same
-// path as a normal Paystack-verified payment.
+// this point (receipt, email) follows the same path as a Paystack payment.
 
 const authorizeSchema = z
   .object({
     id: z.string().min(1),
     mode: z.enum(["amount", "percentage"]),
-    value: z.coerce.number().positive("Enter an amount or percentage greater than zero."),
+    value: z.coerce.number().positive("Enter what they paid."),
     // Only required the first time, if the booking doesn't have an agreed
     // price yet, admin can set it right here instead of a separate step.
     agreedAmountNaira: z.coerce.number().positive().optional(),
     note: z.string().trim().max(1000).optional().or(z.literal("")),
   })
   .refine((v) => v.mode !== "percentage" || v.value <= 100, {
-    message: "Percentage can't exceed 100.",
+    message: "A percentage can’t be more than 100.",
     path: ["value"],
   });
 
-export async function authorizeBookingPayment(formData: FormData) {
+export async function authorizeBookingPayment(formData: FormData): Promise<Saved> {
   const session = await auth();
   if (!session || (session.user.role !== "ADMIN" && session.user.role !== "STAFF")) {
-    throw new Error("Not authorized.");
+    return { ok: false, error: "Sign in again as an admin." };
   }
 
   const parsed = authorizeSchema.safeParse({
@@ -435,12 +429,12 @@ export async function authorizeBookingPayment(formData: FormData) {
     agreedAmountNaira: formData.get("agreedAmountNaira") || undefined,
     note: formData.get("note"),
   });
-  if (!parsed.success) throw new Error(parsed.error.issues[0]?.message ?? "Invalid input.");
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Check what you entered." };
 
   const { id, mode, value, agreedAmountNaira, note } = parsed.data;
 
   const booking = await prisma.booking.findUnique({ where: { id } });
-  if (!booking) throw new Error("Booking not found.");
+  if (!booking) return { ok: false, error: "This booking was deleted." };
 
   let agreedAmount = booking.agreedAmount;
   let depositPercentage = booking.depositPercentage;
@@ -452,7 +446,7 @@ export async function authorizeBookingPayment(formData: FormData) {
   // itself, it's just kept consistent with the rest of the booking record).
   if (!agreedAmount) {
     if (!agreedAmountNaira) {
-      throw new Error("This booking has no agreed price yet, enter the total project cost.");
+      return { ok: false, error: "Enter the price of the whole project too." };
     }
     agreedAmount = Math.round(agreedAmountNaira * 100);
     depositPercentage = depositPercentage ?? 45;
@@ -465,17 +459,15 @@ export async function authorizeBookingPayment(formData: FormData) {
   const paidAmount =
     mode === "percentage" ? Math.round((agreedAmount * value) / 100) : Math.round(value * 100);
 
-  if (paidAmount <= 0) throw new Error("Enter an amount greater than zero.");
+  if (paidAmount <= 0) return { ok: false, error: "Enter what they paid." };
   if (paidAmount > remaining) {
-    throw new Error(
-      `That exceeds the remaining balance (${(remaining / 100).toLocaleString("en-NG")} naira left).`
-    );
+    return { ok: false, error: `That exceeds the remaining balance (${(remaining / 100).toLocaleString("en-NG")} naira left).` };
   }
 
   const newTotalPaid = booking.amountPaid + paidAmount;
   const reference = `manual-${crypto.randomUUID()}`;
 
-  let commissionEmails: CommissionEmailData[] = [];
+  let commissions: CommissionEmailData[] = [];
   await prisma.$transaction(async (tx) => {
     const payment = await tx.bookingPayment.create({
       data: {
@@ -504,116 +496,41 @@ export async function authorizeBookingPayment(formData: FormData) {
         confirmedAt: booking.confirmedAt ?? new Date(),
       },
     });
-    commissionEmails = await recordReferralCommissionIfApplicable(tx, {
+    commissions = await recordReferralCommissionIfApplicable(tx, {
       bookingUserId: booking.userId,
       bookingPaymentId: payment.id,
       paidAmountKobo: paidAmount,
     });
   }, { timeout: 15000 });
-  // See the matching comment in src/app/api/paystack/verify/route.ts —
-  // same reasoning, same fix.
 
-  notifyFlowmint("payment_received", {
-    bookingId: booking.id,
-    client: booking.fullName,
-    email: booking.email,
-    service: booking.serviceInterest,
+  afterPayment({
+    booking,
     provider: "manual",
     reference,
-    amountPaid: paidAmount,
+    amount: paidAmount,
     totalPaid: newTotalPaid,
-    agreedAmount,
+    agreed: agreedAmount,
     currency: "NGN",
-    amountUnit: "kobo",
-    note: note || null,
+    commissions,
+    note,
   });
 
-  // Everything downstream matches the normal Paystack-verified flow
-  // exactly: same receipt builder, same emails, same dashboard notification.
-  if (process.env.BREVO_API_KEY) {
-    const delivery = await prepareReceiptDelivery(reference);
-    const receiptHtml = buildReceiptHtml({
-      clientName: booking.fullName,
-      serviceInterest: booking.serviceInterest,
-      reference,
-      paidThisTransaction: paidAmount,
-      totalPaid: newTotalPaid,
-      agreedAmount,
-      paidAt: new Date(),
-      receiptCode: delivery?.code,
-      receiptUrl: delivery?.url,
-      qrUrl: delivery?.qrUrl,
-    });
-    const attachment = delivery?.attachment;
-
-    // The payment record is already committed above, an email hiccup
-    // (bad sender domain, rate limit, etc.) shouldn't be able to make
-    // this whole action look like it failed when the money was in fact
-    // recorded, so failures here are logged, not thrown.
-    await Promise.allSettled([
-      sendBrevoEmail({
-        to: [{ email: booking.email, name: booking.fullName }],
-        subject: newTotalPaid >= agreedAmount ? "Paid in full, thank you" : "Payment received",
-        htmlContent: receiptHtml,
-        attachment,
-      }),
-      sendBrevoEmail({
-        to: [{ email: process.env.STUDIO_NOTIFICATION_EMAIL || "hello@nobsagent.com" }],
-        subject: `Payment authorized (manual): ${booking.fullName}`,
-        htmlContent: receiptHtml,
-        attachment,
-      }),
-    ]).then((results) => {
-      results.forEach((r) => {
-        if (r.status === "rejected") console.error("[authorizeBookingPayment] email failed", r.reason);
-      });
-    });
-
-    for (const data of commissionEmails) {
-      const send =
-        data.kind === "base"
-          ? sendBrevoEmail({
-              to: [{ email: data.partnerEmail, name: data.partnerName }],
-              subject: "You earned a referral commission",
-              htmlContent: buildCommissionEarnedHtml(data),
-            })
-          : sendBrevoEmail({
-              to: [{ email: data.partnerEmail, name: data.partnerName }],
-              subject: "You earned an override commission",
-              htmlContent: buildOverrideCommissionEarnedHtml(data),
-            });
-      send.catch((err) => console.error("[authorizeBookingPayment] commission email failed", err));
-    }
-  }
-
-  const matchingUser = await prisma.user.findUnique({ where: { email: booking.email } });
-  if (matchingUser) {
-    const remainingAfter = agreedAmount - newTotalPaid;
-    await prisma.notification.create({
-      data: {
-        userId: matchingUser.id,
-        title: remainingAfter <= 0 ? "Payment received, paid in full" : "Payment received",
-        body:
-          remainingAfter <= 0
-            ? `Your payment of ₦${(paidAmount / 100).toLocaleString("en-NG")} was received, you're paid in full.`
-            : `Your payment of ₦${(paidAmount / 100).toLocaleString("en-NG")} was received. ₦${(
-                remainingAfter / 100
-              ).toLocaleString("en-NG")} remaining.`,
-        link: `/pay/${booking.id}`,
-      },
-    });
-
-    await sendPushToUser(matchingUser.id, {
-      title: "Payment received",
-      body: `₦${(paidAmount / 100).toLocaleString("en-NG")} recorded on your project.`,
-      url: "/dashboard/payments",
-    });
+  const accountId = await accountOf(booking);
+  if (accountId) {
+    const naira = (kobo: number) => `₦${(kobo / 100).toLocaleString("en-NG")}`;
+    const left = agreedAmount - newTotalPaid;
+    const title = `We received your ${naira(paidAmount)}`;
+    const text = left > 0 ? `${naira(left)} is left to pay for ${booking.serviceInterest}.` : "Everything is paid. Thank you.";
+    const link = "/dashboard/payments";
+    await prisma.notification.create({ data: { userId: accountId, title, body: text, link } });
+    await sendPushToUser(accountId, { title, body: text, url: link });
   }
 
   revalidatePath("/admin/bookings");
   revalidatePath(`/admin/bookings/${id}`);
   revalidatePath("/admin/payments");
   revalidatePath("/dashboard/payments");
+  return { ok: true };
 }
 
 export async function removeBookingPayment(formData: FormData) {
@@ -634,6 +551,7 @@ export async function removeBookingPayment(formData: FormData) {
     // reverting the booking back to pending, undoing the confirmation as
     // if it had never been priced.
     await prisma.$transaction([
+      prisma.referralCommission.deleteMany({ where: { bookingPayment: { bookingId: id } } }),
       prisma.bookingPayment.deleteMany({ where: { bookingId: id } }),
       prisma.booking.update({
         where: { id },
@@ -644,6 +562,9 @@ export async function removeBookingPayment(formData: FormData) {
           agreedAmount: null,
           depositPercentage: null,
           depositAmount: null,
+          internationalAgreedAmount: null,
+          internationalDepositAmount: null,
+          internationalAmountPaid: 0,
           status: "PENDING",
           confirmedAt: null,
         },
@@ -654,10 +575,11 @@ export async function removeBookingPayment(formData: FormData) {
     // marks it unpaid again, for when the price itself is real but a
     // specific payment needs undoing.
     await prisma.$transaction([
+      prisma.referralCommission.deleteMany({ where: { bookingPayment: { bookingId: id } } }),
       prisma.bookingPayment.deleteMany({ where: { bookingId: id } }),
       prisma.booking.update({
         where: { id },
-        data: { amountPaid: 0, depositPaid: false, depositPaidAt: null },
+        data: { amountPaid: 0, internationalAmountPaid: 0, depositPaid: false, depositPaidAt: null },
       }),
     ]);
   }

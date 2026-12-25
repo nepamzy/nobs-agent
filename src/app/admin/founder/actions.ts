@@ -1,52 +1,42 @@
 "use server";
 
 import { z } from "zod";
-import { revalidatePath } from "next/cache";
 import { auth } from "@/auth";
+import type { Saved } from "@/app/admin/bookings/actions";
 import { prisma } from "@/lib/prisma";
+import { refreshSite } from "@/lib/refresh-site";
 
-async function requireAdmin() {
-  const session = await auth();
-  if (!session || (session.user.role !== "ADMIN" && session.user.role !== "STAFF")) {
-    throw new Error("Not authorized.");
-  }
-  return session;
-}
+const profile = (problem: string) =>
+  z
+    .string()
+    .trim()
+    .transform((value) => (value && !/^https?:\/\//i.test(value) ? `https://${value}` : value))
+    .refine((value) => !value || URL.canParse(value), problem)
+    .transform((value) => value || null);
 
 const founderSchema = z.object({
-  name: z.string().trim().min(2).max(150),
-  role: z.string().trim().min(2).max(150),
-  bio: z.string().trim().min(2),
-  photoUrl: z.string().trim().optional().or(z.literal("")),
-  githubUrl: z.string().trim().url().optional().or(z.literal("")),
-  linkedinUrl: z.string().trim().url().optional().or(z.literal("")),
+  name: z.string().trim().min(2, "Write the name.").max(150, "The name is too long."),
+  photoUrl: z
+    .string()
+    .trim()
+    .transform((value) => value || null),
+  githubUrl: profile("The GitHub address does not look right."),
+  linkedinUrl: profile("The LinkedIn address does not look right."),
 });
 
-// Singleton: there's only ever one Founder row. Update it if it exists,
-// create it on first save otherwise, same effect as an upsert without
-// needing a fixed known id.
-export async function saveFounder(formData: FormData) {
-  await requireAdmin();
-
-  const parsed = founderSchema.safeParse(Object.fromEntries(formData.entries()));
-  if (!parsed.success) throw new Error(parsed.error.issues[0]?.message ?? "Invalid input.");
-
-  const data = {
-    name: parsed.data.name,
-    role: parsed.data.role,
-    bio: parsed.data.bio,
-    photoUrl: parsed.data.photoUrl || null,
-    githubUrl: parsed.data.githubUrl || null,
-    linkedinUrl: parsed.data.linkedinUrl || null,
-  };
-
-  const existing = await prisma.founder.findFirst();
-  if (existing) {
-    await prisma.founder.update({ where: { id: existing.id }, data });
-  } else {
-    await prisma.founder.create({ data });
+/** There is one founder: the first save adds the row, every other one changes it. */
+export async function saveFounder(data: FormData): Promise<Saved> {
+  const session = await auth();
+  if (session?.user.role !== "ADMIN" && session?.user.role !== "STAFF") {
+    return { ok: false, error: "Sign in again as an admin, then save once more." };
   }
+  const parsed = founderSchema.safeParse(Object.fromEntries(data.entries()));
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
 
-  revalidatePath("/admin/founder");
-  revalidatePath("/about");
+  const row = await prisma.founder.findFirst({ select: { id: true } });
+  if (row) await prisma.founder.update({ where: { id: row.id }, data: parsed.data });
+  // The table still asks for a role and a bio. No page shows them.
+  else await prisma.founder.create({ data: { ...parsed.data, role: "Founder", bio: "" } });
+  refreshSite();
+  return { ok: true };
 }

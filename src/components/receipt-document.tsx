@@ -1,6 +1,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { Download, ShieldCheck } from "lucide-react";
+import { siteBase } from "@/lib/email-layout";
 import type { InvoiceView, ReceiptView } from "@/lib/receipt-data";
 import { invoiceCode, money, paymentMethodLabel, receiptCode } from "@/lib/receipts";
 
@@ -25,13 +26,13 @@ function Shell({ kind, code, children, pdfHref, qrSrc, qrCaption }: {
           <div className="flex items-center gap-3">
             <Image src="/logo-mark.svg" alt="" width={44} height={44} />
             <div>
-              <p className="font-[family-name:var(--font-display)] text-lg font-semibold text-white">NOBS AGENT</p>
+              <p className="text-lg font-bold text-white">NOBS AGENT</p>
               <p className="text-[10px] font-semibold tracking-widest text-[#e4b343]">REAL SYSTEMS, NOT TEMPLATES.</p>
             </div>
           </div>
           <div className="text-right">
             <p className="text-[11px] font-semibold uppercase tracking-widest text-[#e4b343]">{kind}</p>
-            <p className="font-[family-name:var(--font-mono)] text-base font-semibold text-white">{code}</p>
+            <p className="font-mono text-base font-semibold text-white">{code}</p>
           </div>
         </div>
         <div className="h-1 bg-[#e4b343]" />
@@ -46,18 +47,18 @@ function Shell({ kind, code, children, pdfHref, qrSrc, qrCaption }: {
               <p className="flex items-center gap-1.5 font-semibold text-[#0b0d12]">
                 <ShieldCheck size={14} className="text-emerald-600" /> {qrCaption}
               </p>
-              <p className="mt-1">You are looking at the real record on nobs-agent.site.</p>
+              <p className="mt-1">You are looking at the real record on {new URL(siteBase()).host}.</p>
             </div>
           </div>
           <a
             href={pdfHref}
-            className="inline-flex items-center gap-2 rounded-full bg-[#0b0d12] px-5 py-2.5 text-sm font-medium text-white transition hover:opacity-90"
+            className="inline-flex items-center gap-2 rounded-xl bg-[#0b0d12] px-5 py-2.5 text-sm font-semibold text-white transition hover:opacity-90"
           >
             <Download size={15} /> Download PDF
           </a>
         </div>
       </div>
-      <p className="mt-4 text-center text-xs text-[var(--color-slate)]">
+      <p className="mt-4 text-center text-xs text-muted">
         NOBS AGENT, Kaduna, Nigeria. Questions? nobsagent0@gmail.com
       </p>
     </div>
@@ -101,7 +102,7 @@ export function ReceiptDocument({ r }: { r: ReceiptView }) {
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#e4b343] bg-[#f6f5f1] p-5">
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-wider text-[#5d6270]">Amount received</p>
-          <p className="mt-1 font-[family-name:var(--font-mono)] text-3xl font-semibold">{money(r.amount, r.currency)}</p>
+          <p className="mt-1 font-mono text-3xl font-semibold">{money(r.amount, r.currency)}</p>
         </div>
         <span
           className={`rounded-full px-3 py-1.5 text-xs font-semibold text-white ${paidInFull ? "bg-emerald-600" : "bg-[#a5822f]"}`}
@@ -119,7 +120,7 @@ export function ReceiptDocument({ r }: { r: ReceiptView }) {
       </div>
 
       <p className="mt-4 text-xs text-[#5d6270]">
-        Reference <span className="font-[family-name:var(--font-mono)]">{r.reference}</span>
+        Reference <span className="font-mono">{r.reference}</span>
       </p>
       <Link href={`/invoice/${r.invoiceToken}`} className="mt-3 inline-block text-sm font-medium text-[#a5822f] underline underline-offset-4">
         View the full invoice for this project
@@ -170,7 +171,7 @@ export function InvoiceDocument({ inv }: { inv: InvoiceView }) {
               className="flex items-center justify-between gap-3 border-b border-[#e0dcd0] px-4 py-3 text-sm last:border-b-0 hover:bg-white"
             >
               <span>
-                <span className="font-[family-name:var(--font-mono)] text-xs font-semibold">{receiptCode(p.number)}</span>
+                <span className="font-mono text-xs font-semibold">{receiptCode(p.number)}</span>
                 <span className="ml-2 text-[#5d6270]">
                   {p.date.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })} · {paymentMethodLabel(p.method)}
                 </span>

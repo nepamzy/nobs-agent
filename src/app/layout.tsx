@@ -73,6 +73,8 @@ export default async function RootLayout({
     <html
       lang="en"
       className={`${ojuju.variable} ${commissioner.variable} ${reenie.variable} h-full`}
+      // Links on a page glide to their section, but a new page starts at its top at once.
+      data-scroll-behavior="smooth"
       suppressHydrationWarning
     >
       <body className="min-h-full flex flex-col antialiased">

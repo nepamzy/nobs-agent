@@ -19,7 +19,7 @@ export function HomeAssistant() {
 
   return (
     <section className="on-brand">
-      <div className="wrap section grid gap-10 lg:grid-cols-[1.1fr_1fr] lg:items-center lg:gap-20">
+      <div className="wrap section grid grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-[1.1fr_1fr] lg:items-center lg:gap-20">
         <div>
           <h2 className="display-lg">{tx("Customers write at midnight. Someone should answer.")}</h2>
           <p className="lead mt-5 max-w-[56ch]">

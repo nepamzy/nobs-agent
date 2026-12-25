@@ -227,6 +227,19 @@
     letter-spacing: -0.005em;
   }
 
+  /* Arabic letters reach higher and lower, and are joined. */
+  :is(.display-xl, .display-lg, .display-md):lang(ar) {
+    line-height: 1.32;
+    letter-spacing: 0;
+  }
+
+  /* Chinese headlines break only where their translation has a mark for it (U+200B). */
+  :is(.display-xl, .display-lg, .display-md):lang(zh) {
+    line-height: 1.18;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+
   .lead {
     font-size: clamp(1.0625rem, 1rem + 0.35vw, 1.1875rem);
     line-height: 1.55;
@@ -581,7 +594,8 @@
   .biro {
     font-family: var(--font-hand);
     color: var(--color-biro);
-    font-size: 1.95rem;
+    /* Inside a book that knows its longest line (--widest, in ems), that line fits. */
+    font-size: min(1.95rem, calc((100cqi - var(--gutter) - 1.25rem) / var(--widest, 1)));
     line-height: 1;
     white-space: nowrap;
   }

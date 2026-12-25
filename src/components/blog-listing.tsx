@@ -43,7 +43,7 @@ export function BlogListing({ posts }: { posts: Omit<BlogPost, "content">[] }) {
               <p className="text-muted lg:pt-1">
                 <time dateTime={post.publishedAt}><When at={post.publishedAt} as="long day" /></time>
               </p>
-              <div>
+              <div dir="auto">
                 <h2 className="max-w-[34ch] text-2xl leading-snug font-bold decoration-2 underline-offset-4">
                   {post.title}
                 </h2>

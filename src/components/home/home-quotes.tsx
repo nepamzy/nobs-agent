@@ -24,14 +24,14 @@ export function HomeQuotes({ testimonials }: { testimonials: TestimonialRecord[]
         <h2 className="sr-only">
           <T>What clients say</T>
         </h2>
-        <blockquote className="max-w-5xl">
+        <blockquote dir="auto" className="max-w-5xl">
           <p className="display-md leading-[1.18]!">“{closingQuote(lead.quote)}”</p>
           <Who t={lead} />
         </blockquote>
         {others.length > 0 && (
           <div className="mt-12 grid gap-x-10 gap-y-9 border-t border-line pt-9 md:grid-cols-3 lg:mt-16">
             {others.map((t, i) => (
-              <blockquote key={t.id} className={i > 0 ? "hidden md:block" : undefined}>
+              <blockquote key={t.id} dir="auto" className={i > 0 ? "hidden md:block" : undefined}>
                 <p className="text-lg">“{shortQuote(t.quote)}”</p>
                 <Who t={t} />
               </blockquote>

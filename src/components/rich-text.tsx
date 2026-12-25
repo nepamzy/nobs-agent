@@ -15,13 +15,15 @@ export function RichText({ text, className = "" }: { text: string; className?: s
     <div className={`max-w-[68ch] space-y-4 ${className}`}>
       {blocks.map((block, i) =>
         Array.isArray(block) ? (
-          <ul key={i} className="list-disc space-y-1.5 ps-5 marker:text-action">
+          <ul key={i} dir="auto" className="list-disc space-y-1.5 ps-5 marker:text-action">
             {block.map((item) => (
               <li key={item}>{item}</li>
             ))}
           </ul>
         ) : (
-          <p key={i}>{block}</p>
+          <p key={i} dir="auto">
+            {block}
+          </p>
         ),
       )}
     </div>

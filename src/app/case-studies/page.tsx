@@ -36,8 +36,14 @@ export default async function CaseStudiesPage() {
           return (
             <article key={project.slug} className="grid gap-6 border-b border-line py-10 lg:grid-cols-[1fr_3fr] lg:gap-12 lg:py-12">
               <div>
-                <h2 className="text-2xl leading-tight font-bold">{name}</h2>
-                {kind && <p className="mt-1 text-muted">{kind}</p>}
+                <h2 dir="auto" className="text-2xl leading-tight font-bold">
+                  {name}
+                </h2>
+                {kind && (
+                  <p dir="auto" className="mt-1 text-muted">
+                    {kind}
+                  </p>
+                )}
                 <Link href={`/portfolio/${project.slug}`} className="link mt-3 inline-flex min-h-11 items-center">
                   <T>Read it in full</T>
                   <span className="sr-only">: {name}</span>
@@ -49,7 +55,9 @@ export default async function CaseStudiesPage() {
                     <dt className="font-bold">
                       <T>{part.title}</T>
                     </dt>
-                    <dd className="mt-1.5 text-muted">{part.body}</dd>
+                    <dd dir="auto" className="mt-1.5 text-muted">
+                      {part.body}
+                    </dd>
                   </div>
                 ))}
               </dl>

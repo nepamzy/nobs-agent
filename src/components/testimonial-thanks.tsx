@@ -7,7 +7,9 @@ export function TestimonialThanks({ quote, approved }: { quote: string; approved
       <h2 className="text-2xl font-bold">
         <T>Thank you for your words</T>
       </h2>
-      <blockquote className="mt-2 max-w-[62ch]">“{quote}”</blockquote>
+      <blockquote dir="auto" className="mt-2 max-w-[62ch]">
+        “{quote}”
+      </blockquote>
       <p className="mt-2 text-muted">
         {approved ? (
           <T>They are on our testimonials page.</T>

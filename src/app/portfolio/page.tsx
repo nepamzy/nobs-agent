@@ -45,9 +45,11 @@ export default async function PortfolioPage() {
                   <Link href={`/portfolio/${project.slug}`} tabIndex={-1} aria-hidden="true">
                     <ProjectPicture project={project} sizes="(max-width: 768px) 100vw, 36rem" priority={i < 2} />
                   </Link>
-                  <h2 className="mt-5 text-2xl leading-tight font-bold">{name}</h2>
-                  {kind && <p className="mt-1 font-semibold">{kind}</p>}
-                  <p className="mt-2 max-w-[60ch] text-muted">{project.summary}</p>
+                  <div dir="auto" className="mt-5">
+                    <h2 className="text-2xl leading-tight font-bold">{name}</h2>
+                    {kind && <p className="mt-1 font-semibold">{kind}</p>}
+                    <p className="mt-2 max-w-[60ch] text-muted">{project.summary}</p>
+                  </div>
                   <ProjectLinks slug={project.slug} name={name} liveUrl={project.liveUrl} className="mt-2" />
                 </li>
               );

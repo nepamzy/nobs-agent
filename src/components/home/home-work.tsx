@@ -52,8 +52,12 @@ export function HomeWork({ projects, testimonials }: { projects: Project[]; test
                 <Link href={`/portfolio/${project.slug}`} tabIndex={-1} aria-hidden="true">
                   <ProjectPicture project={project} sizes="(max-width: 768px) 100vw, 36rem" />
                 </Link>
-                <h3 className="mt-5 text-xl font-bold">{name}</h3>
-                <p className="mt-1.5 max-w-[60ch] text-muted">{project.summary}</p>
+                <h3 dir="auto" className="mt-5 text-xl font-bold">
+                  {name}
+                </h3>
+                <p dir="auto" className="mt-1.5 max-w-[60ch] text-muted">
+                  {project.summary}
+                </p>
                 <ProjectLinks slug={project.slug} name={name} liveUrl={project.liveUrl} className="mt-2" />
               </article>
             );
@@ -78,8 +82,12 @@ export function HomeWork({ projects, testimonials }: { projects: Project[]; test
                   sizes="8rem"
                 />
                 <div className="min-w-0">
-                  <h3 className="text-lg leading-snug font-bold">{name}</h3>
-                  <p className="mt-1 line-clamp-2 text-muted sm:line-clamp-3">{project.summary}</p>
+                  <h3 dir="auto" className="text-lg leading-snug font-bold">
+                    {name}
+                  </h3>
+                  <p dir="auto" className="mt-1 line-clamp-2 text-muted sm:line-clamp-3">
+                    {project.summary}
+                  </p>
                   <ProjectLinks slug={project.slug} name={name} liveUrl={project.liveUrl} className="mt-1" />
                 </div>
               </li>
@@ -140,11 +148,13 @@ function LeadProject({ project, said }: { project: Project; said?: TestimonialRe
       </Link>
 
       <div>
-        <h3 className="display-md">{name}</h3>
-        {kind && <p className="mt-1 text-lg font-semibold">{kind}</p>}
-        <p className="mt-4 text-lg text-muted">{project.summary}</p>
+        <div dir="auto">
+          <h3 className="display-md">{name}</h3>
+          {kind && <p className="mt-1 text-lg font-semibold">{kind}</p>}
+          <p className="mt-4 text-lg text-muted">{project.summary}</p>
+        </div>
         {said && (
-          <blockquote className="mt-6 border-s-4 border-action ps-5">
+          <blockquote dir="auto" className="mt-6 border-s-4 border-action ps-5">
             <p className="text-lg font-semibold">{quoteAbout(said.quote, screen?.quote ?? "")}</p>
             <footer className="mt-2 text-muted">
               {personName(said.authorName)}, {personName(said.authorRole)}

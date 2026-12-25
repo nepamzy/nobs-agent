@@ -41,7 +41,9 @@ export default async function TestimonialsPage() {
                   </Link>
                 )}
               </figcaption>
-              <blockquote className="max-w-[62ch] text-xl leading-relaxed whitespace-pre-line">“{quotes[i]}”</blockquote>
+              <blockquote dir="auto" className="max-w-[62ch] text-xl leading-relaxed whitespace-pre-line">
+                “{quotes[i]}”
+              </blockquote>
             </figure>
           );
         })}

@@ -65,6 +65,8 @@ function firstProblem(d: Record<string, string>): Problem | null {
   return null;
 }
 
+const fullDay: Problem = { field: "day", text: "That day is fully booked. Pick another day." };
+
 export function BookingForm({
   today,
   groups,
@@ -157,7 +159,7 @@ export function BookingForm({
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const d = Object.fromEntries(new FormData(event.currentTarget)) as Record<string, string>;
-    const found = firstProblem(d);
+    const found = firstProblem(d) ?? (known.full ? fullDay : null);
     if (found) return show(found);
     void send({
       fullName: d.fullName.trim(),
@@ -328,10 +330,8 @@ export function BookingForm({
                 aria-label={tx("Day")}
               />
             )}
-            {note("day", "otherDay")}
-            {known.full && (
-              <p className="mt-2 font-semibold text-bad">{tx("That day is fully booked. Pick another day.")}</p>
-            )}
+            {note("day", "otherDay") ??
+              (known.full && <p className="mt-2 font-semibold text-bad">{tx(fullDay.text)}</p>)}
           </fieldset>
 
           <div>

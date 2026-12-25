@@ -96,8 +96,9 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
       return translated.replace(/\{(\w+)\}/g, (whole, name: string) => {
         const value = values[name];
         if (value === undefined) return whole;
-        if (value instanceof Date) return shortDate(value, localeOf(language));
-        return dictionary.text[value] ?? String(value);
+        const shown = value instanceof Date ? shortDate(value, localeOf(language)) : (dictionary.text[value] ?? String(value));
+        // In Arabic, two invisible marks keep ₦9,000 or an address from turning around.
+        return language === "ar" ? `\u2068${shown}\u2069` : shown;
       });
     },
     [dictionary, language],

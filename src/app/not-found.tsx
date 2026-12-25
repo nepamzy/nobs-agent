@@ -23,7 +23,7 @@ const TORN =
 export default function NotFound() {
   return (
     <section className="on-blaze" data-no-invite>
-      <div className="wrap grid items-center gap-x-16 gap-y-10 pt-[clamp(2.25rem,1.25rem+3.5vw,4.5rem)] pb-[clamp(3rem,2rem+4vw,6rem)] lg:min-h-[40rem] lg:grid-cols-[1fr_30rem]">
+      <div className="wrap grid grid-cols-[minmax(0,1fr)] items-center gap-x-16 gap-y-10 pt-[clamp(2.25rem,1.25rem+3.5vw,4.5rem)] pb-[clamp(3rem,2rem+4vw,6rem)] lg:min-h-[40rem] lg:grid-cols-[1fr_30rem]">
         <div>
           <h1 className="display-xl max-w-[12ch]">
             <T>We can’t find that page</T>
@@ -44,7 +44,7 @@ export default function NotFound() {
               {places.map((place) => (
                 <li key={place.href}>
                   <Link href={place.href} className="book-row underline-offset-4 hover:underline">
-                    <span className="biro">
+                    <span className="biro min-w-0 leading-[var(--row)]! whitespace-normal!">
                       <T>{place.label}</T>
                     </span>
                   </Link>

@@ -1,10 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Check, RotateCcw } from "lucide-react";
 import { DayPicture } from "./day-picture";
 import type { Day } from "./days";
 import { useLanguage } from "@/lib/i18n/language-context";
+
+/** About how wide a line is in the handwriting, in ems. Arabic and Chinese letters are wider. */
+const widthOf = (line: string) =>
+  [...line].reduce((sum, letter) => sum + (letter >= "\u2e80" ? 1 : letter >= "\u0600" ? 0.55 : 0.39), 0);
 
 /** How long the page waits for the visitor to tap Pay before it shows them. */
 const SHOW_AFTER = 4200;
@@ -36,11 +40,15 @@ export function RecordBookDemo({ day }: { day: Day }) {
     };
   }, [paid]);
 
+  // The handwriting gets smaller when the longest line would run off the page.
+  const widest = Math.max(...day.scribbles.map((line) => widthOf(tx(line))));
+
   return (
     <div>
-      <div ref={stage} className="relative grid gap-5 lg:block lg:h-[30.5rem]">
+      <div ref={stage} className="relative grid grid-cols-[minmax(0,1fr)] gap-5 lg:block lg:h-[30.5rem]">
         <div
-          className="book on-book lg:absolute lg:end-0 lg:top-0 lg:w-[28.5rem] lg:rotate-[1.6deg] lg:[--gutter:8.75rem] rtl:lg:-rotate-[1.6deg]"
+          style={{ "--widest": widest } as CSSProperties}
+          className="book on-book [container-type:inline-size] lg:absolute lg:end-0 lg:top-0 lg:w-[28.5rem] lg:rotate-[1.6deg] lg:[--gutter:8.75rem] rtl:lg:-rotate-[1.6deg]"
         >
           <p className="book-row pt-3">
             <span className="biro">{tx(day.weekday)}</span>
@@ -75,16 +83,17 @@ export function RecordBookDemo({ day }: { day: Day }) {
           <ul aria-live="polite" className="min-h-[calc(var(--row)*4)]">
             {paid &&
               day.entries.map((entry, i) => (
+                // The note goes to a second, hidden line when there is no room for both.
                 <li
                   key={entry.text}
-                  className="book-row write-in relative font-semibold"
+                  className="book-row write-in relative h-[var(--row)] flex-wrap content-start overflow-hidden leading-[var(--row)] font-semibold"
                   style={{ animationDelay: `${1 + i * 0.45}s` }}
                 >
                   <span className="absolute start-[calc(var(--gutter)-2.65rem)] flex h-[1.45rem] w-[1.45rem] items-center justify-center rounded-full bg-[#12784a] text-white">
                     <Check size={14} strokeWidth={3.4} aria-hidden="true" />
                   </span>
-                  <span className="min-w-0 flex-1 truncate">{tx(entry.text)}</span>
-                  <span className="ps-2 text-sm font-medium text-muted max-[22.5rem]:hidden">{tx(entry.note)}</span>
+                  <span className="max-w-full truncate">{tx(entry.text)}</span>
+                  <span className="ms-auto ps-2 text-sm leading-[var(--row)] font-medium text-muted">{tx(entry.note)}</span>
                 </li>
               ))}
           </ul>

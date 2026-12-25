@@ -177,7 +177,7 @@ export default async function ProjectPage({ params }: Params) {
             ))}
 
             {said && (
-              <blockquote className="border-s-4 border-action ps-6">
+              <blockquote dir="auto" className="border-s-4 border-action ps-6">
                 <p className="max-w-[60ch] text-xl leading-relaxed font-semibold">“{text.quote}”</p>
                 <footer className="mt-3 text-muted">
                   {personName(said.authorName)}, {personName(said.authorRole)}

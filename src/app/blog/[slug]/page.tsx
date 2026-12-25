@@ -63,7 +63,9 @@ export default async function BlogPostPage({ params }: Params) {
         <div className="wrap section">
           <div className="max-w-[66ch] space-y-6 text-xl leading-relaxed">
             {content.map((paragraph, i) => (
-              <p key={i}>{paragraph}</p>
+              <p key={i} dir="auto">
+                {paragraph}
+              </p>
             ))}
           </div>
         </div>
@@ -77,7 +79,7 @@ export default async function BlogPostPage({ params }: Params) {
             </h2>
             <ul className="mt-8 grid gap-x-10 gap-y-7 md:grid-cols-3">
               {more.map((p) => (
-                <li key={p.slug} className="border-t-2 border-fg pt-4">
+                <li key={p.slug} dir="auto" className="border-t-2 border-fg pt-4">
                   <Link href={`/blog/${p.slug}`} className="text-xl leading-snug font-bold hover:underline">
                     {p.title}
                   </Link>

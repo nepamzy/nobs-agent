@@ -28,7 +28,7 @@ import { personName, shortQuote, testimonialFor } from "@/lib/quotes";
 type Params = { params: Promise<{ slug: string }> };
 
 export const revalidate = 3600;
-export const dynamicParams = false;
+// No "dynamicParams = false" here: after refreshSite() it would turn these pages into 404s.
 
 export function generateStaticParams() {
   return sectors.map(({ slug }) => ({ slug }));
@@ -265,11 +265,13 @@ function Built({ projects, testimonials }: { projects: Project[]; testimonials: 
                 <ProjectPicture project={project} sizes={alone ? "(max-width: 1024px) 92vw, 44rem" : "(max-width: 768px) 92vw, 36rem"} />
               </Link>
               <div className={alone ? "" : "mt-5"}>
-                <h3 className="text-2xl leading-tight font-bold">{name}</h3>
-                {kind && <p className="mt-1 font-semibold">{kind}</p>}
-                <p className="mt-3 max-w-[60ch] text-lg text-muted">{project.summary}</p>
+                <div dir="auto">
+                  <h3 className="text-2xl leading-tight font-bold">{name}</h3>
+                  {kind && <p className="mt-1 font-semibold">{kind}</p>}
+                  <p className="mt-3 max-w-[60ch] text-lg text-muted">{project.summary}</p>
+                </div>
                 {said && (
-                  <blockquote className="mt-5 border-s-4 border-action ps-5">
+                  <blockquote dir="auto" className="mt-5 border-s-4 border-action ps-5">
                     <p className="text-lg font-semibold">“{shortQuote(said.quote)}”</p>
                     <footer className="mt-2 text-muted">
                       {personName(said.authorName)}, {personName(said.authorRole)}

@@ -130,15 +130,20 @@ export function RecordBookDemo({ day }: { day: Day }) {
         </div>
       </div>
 
-      <div className="mt-5 flex min-h-[4.5rem] items-start justify-between gap-4 lg:mt-3 lg:ps-1">
-        <p>
+      {/* On a laptop this ends the first screen, and the chat button floats at its far side: "Again" stays close. */}
+      <div className="mt-5 flex min-h-[4.5rem] items-start justify-between gap-4 lg:mt-1.5 lg:grid lg:grid-cols-[auto_1fr] lg:grid-rows-[2.75rem_auto] lg:items-center lg:gap-y-0 lg:ps-1">
+        <p className="lg:contents">
           <span className="font-bold">
             {paid ? tx("You didn’t write any of that.") : tx("Tap Pay on the phone and watch the book.")}
           </span>{" "}
-          <span className="text-muted">{tx("The names and amounts are samples.")}</span>
+          <span className="text-muted lg:col-span-2 lg:row-start-2">{tx("The names and amounts are samples.")}</span>
         </p>
         {paid && (
-          <button type="button" onClick={() => setPaid(false)} className="btn btn-line btn-sm shrink-0">
+          <button
+            type="button"
+            onClick={() => setPaid(false)}
+            className="btn btn-line btn-sm shrink-0 lg:col-start-2 lg:row-start-1 lg:justify-self-start"
+          >
             <RotateCcw size={17} aria-hidden="true" />
             {tx("Again")}
           </button>

@@ -3,11 +3,12 @@ import Link from "next/link";
 import { auth } from "@/auth";
 import { Ranking } from "@/components/admin/ranking";
 import { RevenuePinGate } from "@/components/admin/revenue-pin-gate";
+import { VisitList } from "@/components/admin/visit-list";
 import { VisitsChart } from "@/components/admin/visits-chart";
 import { longDate, shortDate } from "@/lib/dates";
 import { todayInNigeria } from "@/lib/nigeria-time";
 import { isRevenuePinSet } from "@/lib/revenue-pin";
-import { DAYS_SHOWN, getVisitors, moveDay } from "@/lib/visitors";
+import { DAYS_SHOWN, getDayVisits, getVisitors, moveDay } from "@/lib/visitors";
 
 export const metadata: Metadata = { title: "Visitors" };
 
@@ -39,7 +40,12 @@ export default async function VisitorsPage({ searchParams }: { searchParams: Pro
   const { day } = await searchParams;
   const asked = day && /^\d{4}-\d{2}-\d{2}$/.test(day) && !Number.isNaN(Date.parse(day)) ? day : today;
 
-  const [session, visitors, pinIsSet] = await Promise.all([auth(), getVisitors(asked), isRevenuePinSet()]);
+  const [session, visitors, visits, pinIsSet] = await Promise.all([
+    auth(),
+    getVisitors(asked),
+    getDayVisits(asked),
+    isRevenuePinSet(),
+  ]);
   const { chosen } = visitors;
 
   const numbers = [
@@ -103,6 +109,17 @@ export default async function VisitorsPage({ searchParams }: { searchParams: Pro
             </Link>
           )}
         </div>
+      </section>
+
+      <section className="glass rounded-2xl p-5 sm:p-6">
+        <h2 className="text-xl font-bold">
+          Each visitor, {chosen.day === today ? "today" : longDate(chosen.day)}
+        </h2>
+        <p className="mt-1 text-muted">
+          When they came and how long they stayed, in Nigerian time. Tap one to see the pages. Visitors have no names
+          here. To see another day, choose it above.
+        </p>
+        <VisitList visits={visits} />
       </section>
 
       <div className="grid gap-5 lg:grid-cols-2">

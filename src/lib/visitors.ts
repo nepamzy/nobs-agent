@@ -28,6 +28,39 @@ const named = (rows: { key: string; visits: number }[], name: (key: string) => s
   return [...together].map(([key, visits]) => ({ name: key, visits })).sort((a, b) => b.visits - a.visits);
 };
 
+export type Visit = {
+  id: string;
+  startedAt: Date;
+  /** Time the pages were on screen. Null when the browser never said. */
+  seconds: number | null;
+  device: string | null;
+  from: string | null;
+  pages: { id: string; at: Date; name: string; seconds: number | null }[];
+};
+
+/** Everyone who came on one day, the latest first. */
+export async function getDayVisits(day: string): Promise<Visit[]> {
+  const start = new Date(`${day}T00:00:00+01:00`);
+  const rows = await prisma.pageView.findMany({
+    where: { createdAt: { gte: start, lt: new Date(start.getTime() + 24 * 60 * 60 * 1000) } },
+    orderBy: { createdAt: "asc" },
+  });
+  const visits = new Map<string, Visit>();
+  for (const row of rows) {
+    const key = row.visitorHash ?? row.id;
+    const visit =
+      visits.get(key) ??
+      ({ id: key, startedAt: row.createdAt, seconds: null, device: row.device, from: null, pages: [] } satisfies Visit);
+    const seconds = row.durationMs === null ? null : Math.round(row.durationMs / 1000);
+    if (seconds !== null) visit.seconds = (visit.seconds ?? 0) + seconds;
+    // Older visits hold the address of our own page here. Those have a slash.
+    if (!visit.from && row.referrer && row.referrer !== "direct" && !row.referrer.includes("/")) visit.from = sourceName(row.referrer);
+    visit.pages.push({ id: row.id, at: row.createdAt, name: pageName(row.path), seconds });
+    visits.set(key, visit);
+  }
+  return [...visits.values()].reverse();
+}
+
 export async function getVisitors(chosen: string) {
   const today = todayInNigeria();
   const month = today.slice(0, 7);

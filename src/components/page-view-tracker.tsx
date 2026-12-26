@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { usePathname } from "next/navigation";
 import { startOfVisit } from "@/lib/came-from";
 import { todayInNigeria } from "@/lib/nigeria-time";
@@ -44,8 +44,8 @@ function getOrCreateVisitorId(): string {
   return id;
 }
 
-function reportDuration(pageViewId: string, startedAt: number) {
-  const durationMs = Date.now() - startedAt;
+function reportDuration(pageViewId: string, ms: number) {
+  const durationMs = Math.min(ms, 60 * 60 * 1000);
   const payload = JSON.stringify({ id: pageViewId, durationMs });
   // sendBeacon is the right tool here specifically, it's designed to
   // reliably deliver a small payload even as the page is being torn
@@ -57,14 +57,27 @@ function reportDuration(pageViewId: string, startedAt: number) {
 
 export function PageViewTracker() {
   const pathname = usePathname();
-  const pageViewId = useRef<string | null>(null);
-  const startedAt = useRef<number>(0);
 
   useEffect(() => {
     if (EXCLUDED_PREFIXES.some((p) => pathname.startsWith(p))) return;
 
-    startedAt.current = Date.now();
-    pageViewId.current = null;
+    let pageViewId: string | null = null;
+    let left = false;
+    // Only the time the page is on screen counts, not a tab left behind.
+    let shownSince = document.visibilityState === "visible" ? Date.now() : null;
+    let onScreen = 0;
+
+    // Sent each time the page goes out of sight, because a phone often closes
+    // a hidden page without telling it. The last report wins.
+    function report() {
+      if (shownSince !== null) onScreen += Date.now() - shownSince;
+      shownSince = null;
+      if (pageViewId) reportDuration(pageViewId, onScreen);
+    }
+    function handleVisibility() {
+      if (document.visibilityState === "hidden") report();
+      else shownSince = Date.now();
+    }
 
     const visitorId = getOrCreateVisitorId();
 
@@ -76,22 +89,23 @@ export function PageViewTracker() {
     })
       .then((res) => res.json())
       .then((data) => {
-        if (data?.id) pageViewId.current = data.id;
+        if (!data?.id) return;
+        pageViewId = data.id;
+        // Gone before the answer came.
+        if (left) report();
       })
       .catch(() => {});
 
-    function handlePageHide() {
-      if (pageViewId.current) reportDuration(pageViewId.current, startedAt.current);
-    }
-    window.addEventListener("pagehide", handlePageHide);
+    document.addEventListener("visibilitychange", handleVisibility);
+    window.addEventListener("pagehide", report);
 
-    // Covers in-app navigation between pages, pagehide only fires on a
-    // real tab close or full page unload, not on Next.js client-side
-    // routing, so this cleanup is what actually catches "visitor moved
-    // from page A to page B."
+    // pagehide only fires on a real tab close or full page load, so this
+    // cleanup is what catches "moved from page A to page B".
     return () => {
-      window.removeEventListener("pagehide", handlePageHide);
-      if (pageViewId.current) reportDuration(pageViewId.current, startedAt.current);
+      left = true;
+      document.removeEventListener("visibilitychange", handleVisibility);
+      window.removeEventListener("pagehide", report);
+      report();
     };
   }, [pathname]);
 

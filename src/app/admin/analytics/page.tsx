@@ -51,8 +51,8 @@ export default async function VisitorsPage({ searchParams }: { searchParams: Pro
   return (
     <div className="grid gap-5">
       <p className="max-w-[62ch] text-muted">
-        Visits to the public pages. Someone who comes back on another day counts again. What you do in the admin does
-        not count.
+        Visits to the public pages. Someone who comes back on another day counts again. Your own visits do not count,
+        on any phone or computer where you have opened the admin.
       </p>
 
       <ul className="grid gap-3 sm:grid-cols-3">

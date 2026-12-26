@@ -2,6 +2,7 @@ import NextAuth from "next-auth";
 import { NextResponse } from "next/server";
 import { authConfig } from "@/auth.config";
 import { isPortalPath } from "@/lib/portal-path";
+import { teamCookie } from "@/lib/team-device";
 
 // Runs before a page is served, and only for the addresses at the bottom of
 // this file. Every other page comes straight from the cache, which is much
@@ -29,6 +30,9 @@ export default auth((req) => {
       response = NextResponse.redirect(new URL("/dashboard", req.url));
     }
   }
+
+  // So our own visits to the website are not counted from here on.
+  if (role === "ADMIN" || role === "STAFF") response.cookies.set(teamCookie);
 
   // Someone who opened a partner's link and signs up some days later still
   // counts for that partner. Read in src/app/signup/actions.ts.

@@ -49,6 +49,8 @@ export function posterToShare(name: string): Picture {
 /** A project's picture to share: its website where we have one, else its cover, whole and on white. */
 export function projectToShare(project: { slug: string; title: string; coverImage: string }): Picture | undefined {
   if (projectScreen(project)) return ours(project.slug, project.title);
+  // A picture kept on this site is already the right size.
+  if (project.coverImage.startsWith("/")) return { url: project.coverImage, alt: project.title, width: 1200, height: 630 };
   const [host, file] = project.coverImage.split("/image/upload/");
   if (!file) return undefined;
   const url = `${host}/image/upload/c_pad,b_white,w_1200,h_630/f_jpg,q_auto/${file}`;

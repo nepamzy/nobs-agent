@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ChevronRight, Plus } from "lucide-react";
 import { ProjectPicture } from "@/components/project-picture";
-import { bestFirst } from "@/lib/data/project-screens";
+import { portfolioOrder } from "@/lib/data/project-screens";
 import { PROJECT_STEPS, projectStep } from "@/lib/portal-words";
 import { prisma } from "@/lib/prisma";
 
@@ -18,7 +18,7 @@ export default async function AdminPortfolioPage() {
   const rest = projects.filter((project) => !running.includes(project));
   const groups = [
     { title: "Being built for clients", rows: running },
-    { title: "On the website", rows: bestFirst(rest.filter((project) => !project.hidden)) },
+    { title: "On the website", rows: portfolioOrder(rest.filter((project) => !project.hidden)) },
     { title: "Not on the website", rows: rest.filter((project) => project.hidden) },
   ].filter((group) => group.rows.length > 0);
 

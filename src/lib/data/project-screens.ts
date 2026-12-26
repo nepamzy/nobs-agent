@@ -55,3 +55,30 @@ export function bestFirst<P extends Shown>(projects: P[]): P[] {
   };
   return [...projects].sort((a, b) => rank(a) - rank(b));
 }
+
+/** The top of the portfolio, as the owner set it. */
+const portfolioTop = [
+  "creed-kaduna-marketplace",
+  "lumine-distribution-management-system",
+  "anchorline-project-partners",
+  "terraclime-integrated-services",
+  "ndedf-website",
+  "afit-market-campus-marketplace",
+];
+
+/** Projects added after this go above the list, newest first. */
+const ORDER_SET = new Date("2026-12-26T11:00:00Z");
+
+/**
+ * The order of the portfolio: newly added projects, then the list above, then
+ * the older rest. Give it the projects newest first.
+ */
+export function portfolioOrder<P extends Shown & { createdAt: Date }>(projects: P[]): P[] {
+  const rank = (p: P) => {
+    const place = portfolioTop.indexOf(p.slug);
+    if (place !== -1) return place;
+    if (p.createdAt > ORDER_SET) return -1;
+    return portfolioTop.length + (p.featured ? 0 : 1);
+  };
+  return [...projects].sort((a, b) => rank(a) - rank(b));
+}

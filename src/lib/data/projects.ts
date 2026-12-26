@@ -24,6 +24,7 @@ export type Project = {
   clientName: string;
   liveUrl?: string;
   featured: boolean;
+  createdAt: Date;
 };
 
 async function readProjects(): Promise<Project[]> {
@@ -54,6 +55,7 @@ async function readProjects(): Promise<Project[]> {
     clientName: (!r.nda && r.client?.name) || "Confidential",
     liveUrl: r.nda ? undefined : (r.liveUrl ?? undefined),
     featured: r.featured,
+    createdAt: r.createdAt,
   }));
 }
 

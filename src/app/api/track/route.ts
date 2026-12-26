@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createHash } from "crypto";
+import { auth } from "@/auth";
 import { todayInNigeria } from "@/lib/nigeria-time";
 import { prisma } from "@/lib/prisma";
 import { rateLimit } from "@/lib/rate-limit";
+import { TEAM_COOKIE, teamCookie } from "@/lib/team-device";
 
 const trackSchema = z.object({
   path: z.string().trim().min(1).max(300),
@@ -43,6 +45,17 @@ export async function POST(req: NextRequest) {
   const { success: withinLimit } = rateLimit(`track:${ip}`, 30, 60_000);
   if (!withinLimit) {
     return NextResponse.json({ ok: true, tracked: false });
+  }
+
+  // Our own visits are left out, so the numbers are real visitors only.
+  if (req.cookies.has(TEAM_COOKIE)) {
+    return NextResponse.json({ ok: true, tracked: false });
+  }
+  const role = (await auth())?.user?.role;
+  if (role === "ADMIN" || role === "STAFF") {
+    const skipped = NextResponse.json({ ok: true, tracked: false });
+    skipped.cookies.set(teamCookie);
+    return skipped;
   }
 
   let body: unknown;

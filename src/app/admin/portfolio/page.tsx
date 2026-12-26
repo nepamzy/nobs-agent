@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ChevronRight, Plus } from "lucide-react";
 import { ProjectPicture } from "@/components/project-picture";
-import { portfolioOrder } from "@/lib/data/project-screens";
+import { SHOWN_ORDER } from "@/lib/data/projects";
 import { PROJECT_STEPS, projectStep } from "@/lib/portal-words";
 import { prisma } from "@/lib/prisma";
 
@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: "Portfolio" };
 
 export default async function AdminPortfolioPage() {
   const projects = await prisma.project.findMany({
-    orderBy: { createdAt: "desc" },
+    orderBy: SHOWN_ORDER,
     include: { clientUser: { select: { name: true } } },
   });
 
@@ -18,16 +18,15 @@ export default async function AdminPortfolioPage() {
   const rest = projects.filter((project) => !running.includes(project));
   const groups = [
     { title: "Being built for clients", rows: running },
-    { title: "On the website", rows: portfolioOrder(rest.filter((project) => !project.hidden)) },
+    { title: "On the website", rows: rest.filter((project) => !project.hidden) },
     { title: "Not on the website", rows: rest.filter((project) => project.hidden) },
   ].filter((group) => group.rows.length > 0);
 
   const about = (project: (typeof projects)[number]) => {
-    const { clientUser, status, hidden, featured, nda } = project;
+    const { clientUser, status, hidden, nda } = project;
     return [
       clientUser && `For ${clientUser.name}: ${PROJECT_STEPS[projectStep(status)].label.toLowerCase()}`,
       running.includes(project) && !hidden && "also on the website",
-      featured && "Shown first",
       nda && "Address kept private",
     ]
       .filter(Boolean)

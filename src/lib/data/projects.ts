@@ -1,8 +1,15 @@
 // The projects shown on the site, from the database (added in
 // /admin/portfolio). There are no sample projects: only real work is shown.
 
+import type { Prisma } from "@prisma/client";
 import { readOr } from "@/lib/data/read";
 import { prisma } from "@/lib/prisma";
+
+/**
+ * The order projects are shown in everywhere. The place is chosen in the admin;
+ * one that was never placed has 0, so a new project starts at the top.
+ */
+export const SHOWN_ORDER: Prisma.ProjectOrderByWithRelationInput[] = [{ order: "asc" }, { createdAt: "desc" }];
 
 export type Project = {
   slug: string;
@@ -24,13 +31,12 @@ export type Project = {
   clientName: string;
   liveUrl?: string;
   featured: boolean;
-  createdAt: Date;
 };
 
 async function readProjects(): Promise<Project[]> {
   const rows = await prisma.project.findMany({
     where: { hidden: false },
-    orderBy: { createdAt: "desc" },
+    orderBy: SHOWN_ORDER,
     include: { client: true },
   });
   return rows.map((r) => ({
@@ -55,7 +61,6 @@ async function readProjects(): Promise<Project[]> {
     clientName: (!r.nda && r.client?.name) || "Confidential",
     liveUrl: r.nda ? undefined : (r.liveUrl ?? undefined),
     featured: r.featured,
-    createdAt: r.createdAt,
   }));
 }
 

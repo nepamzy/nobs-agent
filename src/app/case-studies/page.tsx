@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { PageHeader } from "@/components/page-header";
-import { bestFirst } from "@/lib/data/project-screens";
 import { getProjects } from "@/lib/data/projects";
 import { excerpt } from "@/lib/excerpt";
 import { T } from "@/lib/i18n/language-context";
@@ -17,7 +16,7 @@ export const metadata = pageMeta({
 export const revalidate = 3600;
 
 export default async function CaseStudiesPage() {
-  const projects = bestFirst(await getProjects());
+  const projects = await getProjects();
 
   return (
     <>

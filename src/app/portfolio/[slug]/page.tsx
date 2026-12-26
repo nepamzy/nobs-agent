@@ -10,7 +10,7 @@ import { ProjectPicture } from "@/components/project-picture";
 import { RichText } from "@/components/rich-text";
 import { WhatsAppLink } from "@/components/whatsapp-link";
 import { getTestimonials } from "@/lib/data/clients";
-import { portfolioOrder, projectScreen } from "@/lib/data/project-screens";
+import { projectScreen } from "@/lib/data/project-screens";
 import { getAllProjectSlugs, getProjectBySlug, getProjects } from "@/lib/data/projects";
 import { sectors } from "@/lib/data/sectors";
 import { getSiteUrl } from "@/lib/env";
@@ -64,9 +64,8 @@ export default async function ProjectPage({ params }: Params) {
   const [sector] = sectors
     .filter((s) => s.projects.includes(slug))
     .sort((a, b) => a.projects.indexOf(slug) - b.projects.indexOf(slug));
-  const ordered = portfolioOrder(projects);
-  const here = ordered.findIndex((p) => p.slug === slug);
-  const next = [1, 2].map((step) => ordered[(here + step) % ordered.length]).filter((p) => p && p.slug !== slug);
+  const here = projects.findIndex((p) => p.slug === slug);
+  const next = [1, 2].map((step) => projects[(here + step) % projects.length]).filter((p) => p && p.slug !== slug);
 
   const story = [
     { title: "The problem", body: text.problem },

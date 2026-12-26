@@ -2,7 +2,6 @@ import Link from "next/link";
 import { PageHeader } from "@/components/page-header";
 import { ProjectLinks } from "@/components/project-links";
 import { ProjectPicture } from "@/components/project-picture";
-import { portfolioOrder } from "@/lib/data/project-screens";
 import { getProjects } from "@/lib/data/projects";
 import { T } from "@/lib/i18n/language-context";
 import { pageMeta, workPicture } from "@/lib/page-meta";
@@ -19,7 +18,7 @@ export const metadata = pageMeta({
 export const revalidate = 3600;
 
 export default async function PortfolioPage() {
-  const projects = portfolioOrder(await getProjects());
+  const projects = await getProjects();
 
   return (
     <>

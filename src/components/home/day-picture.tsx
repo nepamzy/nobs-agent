@@ -42,7 +42,7 @@ function Plate() {
       />
       <path d="M104 62c10-5 22-2 24 7" stroke="#c4692f" strokeWidth="4" fill="none" strokeLinecap="round" />
       <circle cx="74" cy="104" r="9" fill="#e33f2f" />
-      <circle cx="74" cy="104" r="5" fill="#ff7a63" />
+      <circle cx="74" cy="104" r="5" fill="#3ed6c4" />
       <path d="M118 104c8-6 16-6 20-2-4 8-14 10-20 2Z" fill="#3f8f3a" />
     </>
   );

@@ -14,7 +14,7 @@ export default function GlobalError({ error, retry }: { error: Error & { digest?
 
   return (
     <html lang="en">
-      <body style={{ margin: 0, background: "#f4effe", color: "#0b3528", font: "18px/1.55 system-ui, sans-serif" }}>
+      <body style={{ margin: 0, background: "#f5f6f9", color: "#12151d", font: "18px/1.55 system-ui, sans-serif" }}>
         <title>NOBS AGENT</title>
         <main style={{ maxWidth: "34rem", margin: "0 auto", padding: "18vh 24px 48px" }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -43,8 +43,8 @@ export default function GlobalError({ error, retry }: { error: Error & { digest?
               padding: "0 28px",
               border: 0,
               borderRadius: 12,
-              background: "#ff5a1f",
-              color: "#1a0d07",
+              background: "#e4b343",
+              color: "#12151d",
               cursor: "pointer",
             }}
           >

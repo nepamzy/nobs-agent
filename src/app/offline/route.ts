@@ -27,16 +27,16 @@ export async function GET() {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<meta name="theme-color" content="#ff5a1f">
+<meta name="theme-color" content="#12151d">
 <title>${title}</title>
 <style>
-  body { margin: 0; min-height: 100vh; min-height: 100dvh; display: grid; align-items: center; background: #ff5a1f; color: #1a0d07; font: 18px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body { margin: 0; min-height: 100vh; min-height: 100dvh; display: grid; align-items: center; background: #12151d; color: #ffffff; font: 18px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   main { width: min(100% - 40px, 34rem); margin: 0 auto; padding: 40px 0 72px; }
   svg { width: 60px; height: 60px; display: block; }
   h1 { font-size: clamp(2.2rem, 9vw, 3.2rem); line-height: 1.08; letter-spacing: -.02em; margin: 24px 0 12px; }
   p { margin: 0 0 28px; font-size: 1.125rem; }
-  button { font: inherit; font-weight: 700; min-height: 52px; padding: 0 28px; border: 0; border-radius: 12px; background: #0b3528; color: #fff; cursor: pointer; }
-  button:focus-visible, a:focus-visible { outline: 3px solid #1a0d07; outline-offset: 3px; }
+  button { font: inherit; font-weight: 700; min-height: 52px; padding: 0 28px; border: 0; border-radius: 12px; background: #e4b343; color: #12151d; cursor: pointer; }
+  button:focus-visible, a:focus-visible { outline: 3px solid #3ed6c4; outline-offset: 3px; }
   a { color: inherit; font-weight: 700; text-underline-offset: .2em; }
   .call { margin: 28px 0 0; }
 </style>

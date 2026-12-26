@@ -3,29 +3,31 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  /* Brand colours. The same in light and dark. */
-  --color-brand: #0b3528; /* palm green: footer, dark panels, buttons on orange */
-  --color-brand-deep: #072419;
-  --color-brand-soft: #14523d;
-  --color-action: #ff5a1f; /* palm-oil orange: the front page, main buttons */
-  --color-action-soft: #ff7541;
-  --color-on-action: #1a0d07; /* white fails on this orange, so text is dark */
-  --color-lilac: #cdb8ff;
-  --color-on-lilac: #0b3528;
+  /* Colours of the logo: ink navy, gold, and a little of its teal dot.
+     The same in light and dark. */
+  --color-brand: #12151d; /* ink navy: footer, dark panels, buttons */
+  --color-brand-deep: #0a0c11;
+  --color-brand-soft: #262c3b;
+  --color-action: #e4b343; /* gold: main buttons */
+  --color-action-soft: #f0c464;
+  --color-on-action: #12151d;
+  --color-signal: #3ed6c4; /* teal: small marks only */
+  --color-lilac: #f6e7c1; /* pale gold: the soft areas (name kept from before) */
+  --color-on-lilac: #12151d;
   --color-on-brand: #ffffff;
-  --color-on-brand-muted: #c9ddd3;
+  --color-on-brand-muted: #c3c8d6;
 
   /* Page colours. These are the light values, dark ones are below. */
   --color-page: #ffffff;
-  --color-tint: #f6f2ff;
+  --color-tint: #f5f6f9;
   --color-raised: #ffffff;
-  --color-fg: #0b3528;
-  --color-muted: #4b6158;
-  --color-accent: #0e6a4b;
-  --color-line: #dce5e0;
-  --color-edge: #7f968c;
-  --color-field: #f5f8f6;
-  --color-field-strong: #e6eeea;
+  --color-fg: #12151d;
+  --color-muted: #525a6b;
+  --color-accent: #76580f;
+  --color-line: #e0e3ea;
+  --color-edge: #838a9a;
+  --color-field: #f6f7f9;
+  --color-field-strong: #e9ebf1;
   --color-good: #12784a;
   --color-bad: #b3261e;
   --color-warn: #8a5a00;
@@ -46,16 +48,16 @@
 }
 
 .dark {
-  --color-page: #0a241b;
-  --color-tint: #0f2e23;
-  --color-raised: #123629;
-  --color-fg: #f1f7f3;
-  --color-muted: #a9c2b6;
-  --color-accent: #cdb8ff;
-  --color-line: #1f4a3a;
-  --color-edge: #5f8475;
-  --color-field: #0f2e23;
-  --color-field-strong: #1c4535;
+  --color-page: #12151d;
+  --color-tint: #171b25;
+  --color-raised: #1d2230;
+  --color-fg: #f3f4f7;
+  --color-muted: #adb4c4;
+  --color-accent: #f0c464;
+  --color-line: #2b3142;
+  --color-edge: #646c81;
+  --color-field: #171b25;
+  --color-field-strong: #272d3d;
   --color-good: #6fdca4;
   --color-bad: #ff9d94;
   --color-warn: #ffcf75;
@@ -118,82 +120,75 @@
   /* Coloured areas. Each one re-points the page colours, so text, lines,
      chips and fields inside it stay readable without extra classes. */
   .on-brand,
-  .dark .on-blaze {
-    --focus: var(--color-lilac);
+  .on-blaze {
+    --focus: var(--color-signal);
     --color-fg: #ffffff;
-    --color-muted: #c9ddd3;
-    --color-accent: #ffffff;
-    --color-line: rgb(255 255 255 / 0.2);
-    --color-edge: rgb(255 255 255 / 0.48);
-    --color-raised: #14523d;
-    --color-field: rgb(255 255 255 / 0.08);
-    --color-field-strong: rgb(255 255 255 / 0.15);
+    --color-muted: #c3c8d6;
+    --color-accent: #f0c464;
+    --color-line: rgb(255 255 255 / 0.16);
+    --color-edge: rgb(255 255 255 / 0.45);
+    --color-raised: #262c3b;
+    --color-field: rgb(255 255 255 / 0.07);
+    --color-field-strong: rgb(255 255 255 / 0.13);
     --color-good: #8fe0b4;
     --color-bad: #ffb3ab;
-    --chip-on: #ffffff;
-    --chip-on-text: #0b3528;
+    --chip-on: #e4b343;
+    --chip-on-text: #12151d;
     background: var(--color-brand);
     color: var(--color-fg);
   }
 
+  /* The opening area of a page: the same navy, lit with a little gold. */
   .on-blaze {
-    --focus: #1a0d07;
-    --color-fg: #1a0d07;
-    --color-muted: #2e1408;
-    --color-accent: #1a0d07;
-    --color-line: rgb(26 13 7 / 0.28);
-    --color-edge: rgb(26 13 7 / 0.55);
-    --color-raised: #ff7541;
-    --chip-on: #0b3528;
-    --chip-on-text: #ffffff;
-    background: var(--color-action);
-    color: var(--color-fg);
+    background:
+      radial-gradient(60rem 30rem at 100% 0%, rgb(228 179 67 / 0.16), transparent 70%),
+      #171c29;
   }
 
   .on-lilac {
-    --focus: #0b3528;
-    --color-fg: #0b3528;
-    --color-muted: #2f4a3f;
-    --color-accent: #0b3528;
-    --color-line: rgb(11 53 40 / 0.24);
-    --color-edge: rgb(11 53 40 / 0.55);
+    --focus: #12151d;
+    --color-fg: #12151d;
+    --color-muted: #4a4636;
+    --color-accent: #12151d;
+    --color-line: rgb(18 21 29 / 0.18);
+    --color-edge: rgb(18 21 29 / 0.45);
     --color-raised: #ffffff;
-    --chip-on: #0b3528;
+    --chip-on: #12151d;
     --chip-on-text: #ffffff;
     background: var(--color-lilac);
     color: var(--color-fg);
   }
 
   .dark .on-lilac {
-    --focus: var(--color-lilac);
-    --color-fg: #f6f2ff;
-    --color-muted: #d5c9f3;
-    --color-accent: #cdb8ff;
-    --color-line: rgb(246 242 255 / 0.2);
-    --color-edge: rgb(246 242 255 / 0.5);
-    --color-raised: #44337a;
-    --chip-on: #cdb8ff;
-    --chip-on-text: #0b3528;
-    background: #35275f;
+    --focus: var(--color-signal);
+    --color-fg: #fbf3de;
+    --color-muted: #d9cda9;
+    --color-accent: #f0c464;
+    --color-line: rgb(251 243 222 / 0.18);
+    --color-edge: rgb(251 243 222 / 0.45);
+    --color-raised: #3a3120;
+    --chip-on: #e4b343;
+    --chip-on-text: #12151d;
+    background: #2a2417;
   }
 
   /* White paper inside any area, in either theme: phone screens, the book. */
   .on-paper,
   .dark .on-paper {
-    --focus: #0e6a4b;
+    --focus: #76580f;
     --color-page: #ffffff;
-    --color-tint: #f6f2ff;
+    --color-tint: #f5f6f9;
     --color-raised: #ffffff;
-    --color-fg: #0b3528;
-    --color-muted: #4b6158;
-    --color-accent: #0e6a4b;
-    --color-line: #dce5e0;
-    --color-edge: #7f968c;
-    --color-field: #f5f8f6;
-    --color-field-strong: #e6eeea;
+    --color-fg: #12151d;
+    --color-muted: #525a6b;
+    --color-accent: #76580f;
+    --color-line: #e0e3ea;
+    --color-edge: #838a9a;
+    --color-field: #f6f7f9;
+    --color-field-strong: #e9ebf1;
     --color-good: #12784a;
     --color-bad: #b3261e;
-    --chip-on: #0b3528;
+    --chip-on: #12151d;
     --chip-on-text: #ffffff;
     background: #ffffff;
     color: var(--color-fg);
@@ -299,22 +294,23 @@
   }
 
   .dark .btn-brand {
-    background: #f1f7f3;
-    color: #0b3528;
+    background: #f3f4f7;
+    color: #12151d;
   }
 
   .dark .btn-brand:hover:not(:disabled) {
     background: #ffffff;
   }
 
-  /* On orange the main button is green. At night that area turns green,
-     so there the main button is orange. */
-  .dark .on-blaze .btn-brand {
+  /* A navy button would vanish on a navy area, so it is white there. */
+  .on-brand .btn-brand,
+  .on-blaze .btn-brand {
     background: var(--color-action);
     color: var(--color-on-action);
   }
 
-  .dark .on-blaze .btn-brand:hover:not(:disabled) {
+  .on-brand .btn-brand:hover:not(:disabled),
+  .on-blaze .btn-brand:hover:not(:disabled) {
     background: var(--color-action-soft);
   }
 
@@ -416,7 +412,7 @@
   select.input {
     appearance: none;
     padding-inline-end: 2.75rem;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' fill='none' stroke='%236b857a' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 7.5 5 5 5-5'/%3E%3C/svg%3E");
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' fill='none' stroke='%237b8292' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 7.5 5 5 5-5'/%3E%3C/svg%3E");
     background-repeat: no-repeat;
     background-position: right 0.95rem center;
   }
@@ -482,7 +478,7 @@
   }
 
   .modal::backdrop {
-    background: rgb(7 36 25 / 0.62);
+    background: rgb(10 12 17 / 0.62);
   }
 
   .modal-full {
@@ -494,7 +490,7 @@
   }
 
   /* Small notices at the bottom: cookies, install. They sit above the
-     phone's bottom bar and clear of the "Talk to us" button. */
+     phone's bottom bar and clear of the assistant circle. */
   .notice {
     position: fixed;
     z-index: 45;
@@ -507,7 +503,7 @@
     border: 1px solid var(--color-line);
     border-radius: 1rem;
     background: var(--color-raised);
-    box-shadow: 0 12px 32px -10px rgb(7 36 25 / 0.45);
+    box-shadow: 0 12px 32px -10px rgb(10 12 17 / 0.45);
   }
 
   @media (min-width: 64rem) {
@@ -544,7 +540,7 @@
         var(--color-rule) calc(var(--row) - 1px),
         var(--color-rule) var(--row)
       );
-    color: #0b3528;
+    color: #12151d;
     border-radius: 0.25rem 0.875rem 0.875rem 0.25rem;
     box-shadow:
       5px 5px 0 -1px #f4f2ee,
@@ -580,8 +576,8 @@
 
   /* Text on the book uses the light colours in both themes. */
   .on-book {
-    --color-fg: #0b3528;
-    --color-muted: #4b6158;
+    --color-fg: #12151d;
+    --color-muted: #525a6b;
   }
 
   .book-row {

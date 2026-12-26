@@ -39,7 +39,7 @@ export function ContactContent() {
             <ul className="mt-8 grid max-w-md gap-2.5">
               <li>
                 <WhatsAppLink
-                  className={`${way} bg-brand text-white dark:bg-action dark:text-on-action`}
+                  className={`${way} bg-action text-on-action`}
                   iconSize={24}
                   message="Hello NOBS AGENT, I want to ask about a project."
                 />

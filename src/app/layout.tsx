@@ -13,7 +13,6 @@ import { CookieConsentBanner } from "@/components/cookie-consent-banner";
 import { InstallPromptModal } from "@/components/install-prompt-modal";
 import { SiteFooter } from "@/components/site-footer";
 import { MobileBar } from "@/components/mobile-bar";
-import { TalkButton } from "@/components/talk-button";
 import { SiteAssistant } from "@/components/site-assistant";
 import { OrganizationJsonLd } from "@/components/organization-json-ld";
 import { getNotice } from "@/lib/data/notice";
@@ -56,7 +55,7 @@ export const metadata: Metadata = {
 export const viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#ff5a1f",
+  themeColor: "#12151d",
 };
 
 // Runs before the first paint, so nobody sees the page rearrange itself:
@@ -94,7 +93,6 @@ export default async function RootLayout({
               </main>
               <SiteFooter />
               <MobileBar />
-              <TalkButton />
               <SiteAssistant />
               <CookieConsentBanner />
               <InstallPromptModal />

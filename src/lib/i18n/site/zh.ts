@@ -241,8 +241,6 @@ const site: Record<string, string> = {
   "Close search": "关闭搜索",
   "Nothing found for “{query}”. Try a shorter word.": "没有找到“{query}”。换个更短的词试试。",
   "Chat on WhatsApp": "在 WhatsApp 上聊",
-  "A person on our team replies.": "由我们团队的人回复。",
-  "Answers right away, day or night.": "不分昼夜，马上回答。",
   "Talk to us": "联系我们",
   "Read the terms": "阅读条款",
   "How was it to work with us?": "和我们合作感觉如何？",

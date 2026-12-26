@@ -241,8 +241,6 @@ const site: Record<string, string> = {
   "Close search": "Cerrar la búsqueda",
   "Nothing found for “{query}”. Try a shorter word.": "No hay nada para «{query}». Prueba con una palabra más corta.",
   "Chat on WhatsApp": "Chatear por WhatsApp",
-  "A person on our team replies.": "Responde una persona de nuestro equipo.",
-  "Answers right away, day or night.": "Responde al momento, de día o de noche.",
   "Talk to us": "Habla con nosotros",
   "Read the terms": "Leer las condiciones",
   "How was it to work with us?": "¿Qué tal fue trabajar con nosotros?",

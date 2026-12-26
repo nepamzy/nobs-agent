@@ -2,14 +2,14 @@ import type { DayId } from "./days";
 
 // The thing being paid for, drawn. Flat shapes in the site's own colours.
 
-const GREEN = "#0b3528";
-const LEAF = "#2c7a57";
-const ORANGE = "#ff5a1f";
-const DEEP = "#c9400f";
-const LILAC = "#cdb8ff";
-const VIOLET = "#7a5bd0";
-const MINT = "#cfeadd";
-const PEACH = "#ffd8c6";
+const GREEN = "#12151d";
+const LEAF = "#3a4258";
+const ORANGE = "#e4b343";
+const DEEP = "#a5822f";
+const LILAC = "#f6e7c1";
+const VIOLET = "#2bb3a4";
+const MINT = "#d3f4ef";
+const PEACH = "#fbefd2";
 const WHITE = "#ffffff";
 
 const grains = Array.from({ length: 46 }, (_, i) => ({

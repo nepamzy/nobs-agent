@@ -10,9 +10,9 @@ const H = 1350;
 const SIDE = 72;
 
 const tones = {
-  blaze: { paper: "#ff5a1f", ink: "#1a0d07" },
-  lilac: { paper: "#cdb8ff", ink: "#0b3528" },
-  brand: { paper: "#0b3528", ink: "#ffffff" },
+  blaze: { paper: "#e4b343", ink: "#12151d" },
+  lilac: { paper: "#f6e7c1", ink: "#12151d" },
+  brand: { paper: "#12151d", ink: "#ffffff" },
 };
 
 type Contact = { phone: string | null; address: string };

@@ -35,50 +35,10 @@ const screens: Record<string, ProjectScreen> = {
   },
 };
 
-type Shown = { slug: string; coverImage?: string | null; featured?: boolean };
+type Shown = { slug: string; coverImage?: string | null };
 
 export function projectScreen(project: Shown): ProjectScreen | null {
   const screen = screens[project.slug];
   if (!screen) return null;
   return !project.coverImage || project.coverImage.includes(screen.insteadOf) ? screen : null;
-}
-
-/**
- * The order to show projects in: the ones marked "featured" in the admin,
- * then the ones above, then the rest as they are.
- */
-export function bestFirst<P extends Shown>(projects: P[]): P[] {
-  const order = Object.keys(screens);
-  const rank = (p: P) => {
-    const place = order.indexOf(p.slug);
-    return (p.featured ? 0 : 100) + (place === -1 ? order.length : place);
-  };
-  return [...projects].sort((a, b) => rank(a) - rank(b));
-}
-
-/** The top of the portfolio, as the owner set it. */
-const portfolioTop = [
-  "creed-a-marketplace-for-kaduna-s-shops",
-  "lumine-distribution-management-system",
-  "anchorline-project-partners",
-  "terraclime-integrated-services",
-  "ndedf-website",
-  "afit-market-campus-marketplace",
-];
-
-/** Projects added after this go above the list, newest first. */
-const ORDER_SET = new Date("2026-12-26T11:00:00Z");
-
-/**
- * The order of the portfolio: newly added projects, then the list above, then
- * the older rest. Give it the projects newest first.
- */
-export function portfolioOrder<P extends Shown & { createdAt: Date }>(projects: P[]): P[] {
-  const rank = (p: P) => {
-    const place = portfolioTop.indexOf(p.slug);
-    if (place !== -1) return place;
-    if (p.createdAt > ORDER_SET) return -1;
-    return portfolioTop.length + (p.featured ? 0 : 1);
-  };
-  return [...projects].sort((a, b) => rank(a) - rank(b));
 }

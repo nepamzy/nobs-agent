@@ -5,20 +5,20 @@ import { ProjectLinks } from "@/components/project-links";
 import { ProjectPicture } from "@/components/project-picture";
 import { T } from "@/lib/i18n/language-context";
 import type { TestimonialRecord } from "@/lib/data/clients";
-import { bestFirst, projectScreen } from "@/lib/data/project-screens";
+import { projectScreen } from "@/lib/data/project-screens";
 import type { Project } from "@/lib/data/projects";
 import { projectName } from "@/lib/project-name";
 import { personName, quoteAbout, testimonialFor } from "@/lib/quotes";
 
 /** The client whose words sit beside the first project, so they aren't repeated below. */
 export function leadTestimonial(projects: Project[], testimonials: TestimonialRecord[]) {
-  const [lead] = bestFirst(projects);
+  const [lead] = projects;
   return lead && testimonialFor(lead.title, testimonials);
 }
 
 export function HomeWork({ projects, testimonials }: { projects: Project[]; testimonials: TestimonialRecord[] }) {
   if (projects.length === 0) return null;
-  const [lead, second, third, ...rest] = bestFirst(projects);
+  const [lead, second, third, ...rest] = projects;
   const others = [second, third].filter(Boolean);
   const said = leadTestimonial(projects, testimonials);
 

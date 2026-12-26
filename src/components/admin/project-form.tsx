@@ -4,6 +4,8 @@ import { createProject, updateProject } from "@/app/admin/portfolio/actions";
 import { GalleryUpload } from "@/components/admin/gallery-upload";
 import { ImageUpload } from "@/components/admin/image-upload";
 import { SavedForm } from "@/components/saved-form";
+import { SHOWN_ORDER } from "@/lib/data/projects";
+import { prisma } from "@/lib/prisma";
 
 type Values = Partial<Project> & { clientName?: string };
 
@@ -58,7 +60,12 @@ function Tick({ name, on, children }: { name: string; on?: boolean; children: Re
 }
 
 /** Everything the website shows about a project. Only what is filled in is shown. */
-export function ProjectForm({ project }: { project?: Values }) {
+export async function ProjectForm({ project }: { project?: Values }) {
+  const others = await prisma.project.findMany({
+    where: { hidden: false, ...(project?.id ? { id: { not: project.id } } : {}) },
+    orderBy: SHOWN_ORDER,
+    select: { id: true, title: true },
+  });
   return (
     <SavedForm
       action={project ? updateProject : createProject}
@@ -149,6 +156,39 @@ export function ProjectForm({ project }: { project?: Values }) {
           />
         </div>
       </details>
+
+      <section className={card}>
+        <div>
+          <h3 className="text-xl font-bold">Where it shows</h3>
+          <p className="text-muted">The home page and the portfolio both follow this order.</p>
+        </div>
+        <div className="grid gap-5 sm:grid-cols-2">
+          <div>
+            <label htmlFor="project-place" className="field-label">
+              Where should it go?
+            </label>
+            <select id="project-place" name="place" defaultValue={project ? "" : "top"} className="input">
+              {project && <option value="">Leave it where it is</option>}
+              <option value="top">At the top</option>
+              <option value="before">Directly before</option>
+              <option value="after">Directly after</option>
+            </select>
+          </div>
+          <div>
+            <label htmlFor="project-nextTo" className="field-label">
+              Which project?
+            </label>
+            <select id="project-nextTo" name="nextTo" defaultValue="" className="input">
+              <option value="">For before or after, choose one</option>
+              {others.map((other) => (
+                <option key={other.id} value={other.id}>
+                  {other.title}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+      </section>
 
       {!project && (
         <section className={card}>

@@ -1,5 +1,6 @@
 "use server";
 
+import { SHOWN_ORDER } from "@/lib/data/projects";
 import type { ProjectStatus } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -66,14 +67,19 @@ const projectSchema = z.object({
     .transform((weeks) => (weeks ? Number(weeks) : null))
     .refine((weeks) => weeks === null || (Number.isInteger(weeks) && weeks > 0 && weeks < 1000), "Write the weeks as a whole number, like 4."),
   clientName: text,
+  // Where it goes in the list. Empty leaves it where it is.
+  place: z.enum(["", "top", "before", "after"]).default(""),
+  nextTo: text.default(""),
 });
 
 /** The fields of the form as the database wants them, or what is wrong with them. */
 async function readForm(data: FormData) {
   const parsed = projectSchema.safeParse(Object.fromEntries(data.entries()));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
-  const { clientName, ...fields } = parsed.data;
+  const { clientName, place, nextTo, ...fields } = parsed.data;
+  if ((place === "before" || place === "after") && !nextTo) return { error: "Choose which project it goes next to." };
   return {
+    spot: { place, nextTo },
     fields: {
       ...fields,
       gallery: data.getAll("gallery").map(String).filter(Boolean),
@@ -81,6 +87,22 @@ async function readForm(data: FormData) {
       clientId: clientName ? await clientCalled(clientName) : null,
     },
   };
+}
+
+/** Moves a project to the top, or next to another one, and renumbers the list. */
+async function moveProject(id: string, { place, nextTo }: { place: string; nextTo: string }) {
+  if (!place) return;
+  const all = await prisma.project.findMany({ orderBy: SHOWN_ORDER, select: { id: true, order: true } });
+  const ids = all.map((one) => one.id).filter((one) => one !== id);
+  // A neighbour deleted in the meantime leaves the project at the top.
+  const beside = place === "top" ? -1 : ids.indexOf(nextTo);
+  ids.splice(beside === -1 ? 0 : beside + (place === "after" ? 1 : 0), 0, id);
+  const before = new Map(all.map((one) => [one.id, one.order]));
+  await prisma.$transaction(
+    ids.flatMap((one, i) =>
+      before.get(one) === i + 1 ? [] : [prisma.project.update({ where: { id: one }, data: { order: i + 1 } })],
+    ),
+  );
 }
 
 /** The client with this name, added to the list when they are new. */
@@ -91,12 +113,13 @@ async function clientCalled(name: string): Promise<string> {
 
 export async function createProject(data: FormData): Promise<Saved> {
   if (!(await staff())) return { ok: false, error: SIGN_IN };
-  const { fields, error } = await readForm(data);
+  const { fields, spot, error } = await readForm(data);
   if (!fields) return { ok: false, error };
 
   const project = await prisma.project.create({
     data: { ...fields, slug: await freeAddress(fields.title), hidden: data.get("show") !== "on" },
   });
+  await moveProject(project.id, spot);
   refreshSite();
   redirect(projectPage(project.id));
 }
@@ -104,7 +127,7 @@ export async function createProject(data: FormData): Promise<Saved> {
 export async function updateProject(data: FormData): Promise<Saved> {
   if (!(await staff())) return { ok: false, error: SIGN_IN };
   const id = String(data.get("id"));
-  const { fields, error } = await readForm(data);
+  const { fields, spot, error } = await readForm(data);
   if (!fields) return { ok: false, error };
 
   // The address stays when a project is renamed, so shared links keep working.
@@ -116,6 +139,7 @@ export async function updateProject(data: FormData): Promise<Saved> {
     where: { id },
     data: { ...fields, ...(named ? { slug: await freeAddress(fields.title) } : {}) },
   });
+  await moveProject(id, spot);
   refreshSite();
   return { ok: true };
 }
@@ -129,16 +153,6 @@ export async function deleteProject(data: FormData) {
   ]);
   refreshSite();
   redirect("/admin/portfolio");
-}
-
-/** Shown before the others, on the homepage too. */
-export async function toggleFeatured(data: FormData) {
-  await requireStaff();
-  await prisma.project.update({
-    where: { id: String(data.get("id")) },
-    data: { featured: data.get("featured") !== "true" },
-  });
-  refreshSite();
 }
 
 export async function toggleHidden(data: FormData) {

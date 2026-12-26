@@ -15,7 +15,7 @@ import { toDownloadUrl } from "@/lib/cloudinary-download";
 import { siteBase } from "@/lib/email-layout";
 import { markProjectReadForAdmin } from "@/lib/messaging";
 import { prisma } from "@/lib/prisma";
-import { addProjectFile, deleteProject, deleteProjectFile, toggleFeatured, toggleHidden } from "../../actions";
+import { addProjectFile, deleteProject, deleteProjectFile, toggleHidden } from "../../actions";
 
 export const metadata: Metadata = { title: "Project" };
 
@@ -79,7 +79,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
               .{" "}
             </>
           )}
-          {project.hidden ? "Not on the website." : project.featured ? "On the website, shown first." : "On the website."}
+          {project.hidden ? "Not on the website." : "On the website."}
         </p>
         <div className="mt-4 flex flex-wrap gap-3">
           {!project.hidden && (
@@ -91,13 +91,6 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
                 <Share2 size={18} aria-hidden="true" />
                 Post about it
               </Link>
-              <form action={toggleFeatured}>
-                <input type="hidden" name="id" value={id} />
-                <input type="hidden" name="featured" value={String(project.featured)} />
-                <button type="submit" className="btn btn-line btn-sm">
-                  {project.featured ? "Don’t show it first" : "Show it first"}
-                </button>
-              </form>
             </>
           )}
           <form action={toggleHidden}>

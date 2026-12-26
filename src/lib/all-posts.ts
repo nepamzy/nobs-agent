@@ -1,13 +1,13 @@
 import { getTestimonials } from "@/lib/data/clients";
 import { packagePosts, quotePosts, workPosts, type Post } from "@/lib/data/posts";
-import { bestFirst, projectScreen } from "@/lib/data/project-screens";
+import { projectScreen } from "@/lib/data/project-screens";
 import { getProjects } from "@/lib/data/projects";
 import { todayInNigeria } from "@/lib/nigeria-time";
 
 /** Every post /admin/share offers. Projects under NDA are left out by getProjects. */
 export async function getPosts(): Promise<Post[]> {
   const [projects, testimonials] = await Promise.all([getProjects(), getTestimonials()]);
-  const shown = bestFirst(projects).flatMap((project) => {
+  const shown = projects.flatMap((project) => {
     // From our own address, because a browser can't turn a picture of another
     // site into a file.
     const picture =

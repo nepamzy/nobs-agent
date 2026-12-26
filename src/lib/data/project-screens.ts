@@ -58,7 +58,7 @@ export function bestFirst<P extends Shown>(projects: P[]): P[] {
 
 /** The top of the portfolio, as the owner set it. */
 const portfolioTop = [
-  "creed-kaduna-marketplace",
+  "creed-a-marketplace-for-kaduna-s-shops",
   "lumine-distribution-management-system",
   "anchorline-project-partners",
   "terraclime-integrated-services",

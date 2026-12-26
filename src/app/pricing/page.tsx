@@ -90,7 +90,7 @@ export default function PackagesPage() {
                     <T>What’s included</T>
                     <ChevronDown size={20} aria-hidden="true" className="transition-transform group-open:rotate-180" />
                   </summary>
-                  <TickList items={tier.inclusions} className="pt-1 pb-5 [&_svg]:text-lilac" />
+                  <TickList items={tier.inclusions} className="pt-1 pb-5 [&_svg]:text-accent" />
                 </details>
                 <WhatsAppLink
                   className="link mt-2 inline-flex min-h-11 items-center gap-2"

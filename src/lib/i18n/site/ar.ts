@@ -241,8 +241,6 @@ const site: Record<string, string> = {
   "Close search": "إغلاق البحث",
   "Nothing found for “{query}”. Try a shorter word.": "لا نتائج لـ «{query}». جرّب كلمة أقصر.",
   "Chat on WhatsApp": "تحدث معنا على واتساب",
-  "A person on our team replies.": "يرد عليك شخص من فريقنا.",
-  "Answers right away, day or night.": "يجيب فورًا، ليلًا ونهارًا.",
   "Talk to us": "تحدث إلينا",
   "Read the terms": "اقرأ الشروط",
   "How was it to work with us?": "كيف كان العمل معنا؟",

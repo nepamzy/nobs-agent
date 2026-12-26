@@ -1,18 +1,23 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Send, X, Loader2, Mic, Square } from "lucide-react";
+import { usePathname } from "next/navigation";
+import { Send, X, Loader2, Mic, Square, MessageCircleQuestion } from "lucide-react";
 import { WhatsAppLink } from "@/components/whatsapp-link";
 import { useLanguage } from "@/lib/i18n/language-context";
 import type { LanguageCode } from "@/lib/i18n/translations";
+import { isPortalPath } from "@/lib/portal-path";
 
 // "Ask us anything" chat for visitors, backed by
 // src/app/api/assistant/route.ts. The conversation is kept in
 // sessionStorage, so it survives page navigation within a visit but
-// isn't stored anywhere else. It has no button of its own: the "Talk to
-// us" button, the phone menu and some pages open it with openAssistant().
+// isn't stored anywhere else. A round button at the side of the page opens
+// it, and so can the phone menu and some pages, with openAssistant().
 
 const OPEN_EVENT = "nobs-open-assistant";
+
+// On these the round button would lie over the fields.
+const NO_CIRCLE = ["/login", "/signup", "/forgot-password", "/reset-password", "/pay/"];
 
 /** Opens the chat from anywhere, and asks the question if one is given. */
 export function openAssistant(question?: string) {
@@ -103,6 +108,7 @@ function Linkified({ text }: { text: string }) {
 
 export function SiteAssistant() {
   const { t, tx, language } = useLanguage();
+  const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
@@ -272,7 +278,23 @@ export function SiteAssistant() {
   // the mic listening in the background.
   useEffect(() => () => recognitionRef.current?.abort(), []);
 
-  if (!open) return null;
+  if (!open) {
+    // The signed-in areas have their own messages.
+    if (isPortalPath(pathname) || NO_CIRCLE.some((path) => pathname.startsWith(path))) return null;
+    return (
+      <button
+        type="button"
+        onClick={() => openAssistant()}
+        aria-label={tx("Ask our assistant")}
+        title={tx("Ask our assistant")}
+        aria-haspopup="dialog"
+        className="fixed end-4 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-40 flex h-14 w-14 items-center justify-center rounded-full border-2 border-brand bg-action text-on-action shadow-lg shadow-brand/30 transition hover:bg-action-soft lg:end-6 lg:bottom-6 lg:h-16 lg:w-16 print:hidden"
+      >
+        <MessageCircleQuestion size={28} />
+        <span className="absolute end-0.5 top-0.5 h-3.5 w-3.5 rounded-full border-2 border-brand bg-signal" aria-hidden="true" />
+      </button>
+    );
+  }
 
   return (
     <div
@@ -384,6 +406,7 @@ export function SiteAssistant() {
           </button>
         </div>
         <p className="mt-2 text-xs text-muted">{t("assistant_note")}</p>
+        {!error && <WhatsAppLink className="link mt-1 inline-flex min-h-11 items-center gap-2 text-sm" iconSize={16} />}
       </form>
     </div>
   );

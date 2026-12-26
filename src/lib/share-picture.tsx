@@ -28,8 +28,8 @@ export async function sharePicture(title: string, note: string) {
           flexDirection: "column",
           justifyContent: "space-between",
           padding: "58px 64px",
-          background: "#cdb8ff",
-          color: "#0b3528",
+          background: "#f6e7c1",
+          color: "#12151d",
           fontFamily: "Commissioner",
         }}
       >

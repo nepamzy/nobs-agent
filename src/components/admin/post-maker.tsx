@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Check, Copy, Download, ExternalLink, Share2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { ArrowDown, ArrowUp, Check, Copy, Download, ExternalLink, Share2 } from "lucide-react";
 import type { Post } from "@/lib/data/posts";
 import { drawPost } from "./draw-post";
 
@@ -15,7 +16,14 @@ const places = [
 
 type Place = (typeof places)[number]["id"];
 
-type Props = { post: Post; siteUrl: string; phone: string | null };
+type Props = {
+  post: Post;
+  siteUrl: string;
+  phone: string | null;
+  /** The ids of the flyers after and before this one, for a swipe. */
+  next?: string;
+  previous?: string;
+};
 
 /** The page's address with the place in it, so Visitors and Leads can tell where people came from. */
 function countedLink(siteUrl: string, path: string, place: Place) {
@@ -57,7 +65,28 @@ function textFor({ post, siteUrl, phone }: Props, place: Place) {
 }
 
 export function PostMaker(props: Props) {
-  const { post, siteUrl, phone } = props;
+  const { post, siteUrl, phone, next, previous } = props;
+  const router = useRouter();
+  const swipeFrom = useRef<number | null>(null);
+
+  // The next flyer is ready before the swipe ends.
+  useEffect(() => {
+    if (next) router.prefetch(`/admin/share/${next}`);
+    if (previous) router.prefetch(`/admin/share/${previous}`);
+  }, [router, next, previous]);
+
+  function go(to?: string) {
+    if (to) router.push(`/admin/share/${to}`, { scroll: false });
+  }
+
+  function swiped(endY: number) {
+    const from = swipeFrom.current;
+    swipeFrom.current = null;
+    if (from === null) return;
+    // Up for the next flyer, down for the one before, like Status.
+    if (from - endY > 50) go(next);
+    else if (endY - from > 50) go(previous);
+  }
   const [place, setPlace] = useState<Place>("whatsapp");
   // A flyer the admin uploaded is what they want people to see, so it comes first.
   const [tall, setTall] = useState(!post.ownPicture);
@@ -146,12 +175,31 @@ export function PostMaker(props: Props) {
   return (
     <div className="grid gap-x-12 gap-y-8 lg:grid-cols-[22rem_1fr]">
       <div>
-        <div className={`overflow-hidden rounded-2xl border border-line bg-tint ${tall || !post.wide ? "aspect-[4/5]" : post.ownPicture ? "aspect-[4/5]" : "aspect-[1200/670]"}`}>
+        <div
+          className={`touch-pan-x overflow-hidden rounded-2xl border border-line bg-tint select-none ${tall || !post.wide ? "aspect-[4/5]" : post.ownPicture ? "aspect-[4/5]" : "aspect-[1200/670]"}`}
+          onTouchStart={(e) => (swipeFrom.current = e.touches[0].clientY)}
+          onTouchEnd={(e) => swiped(e.changedTouches[0].clientY)}
+          onPointerDown={(e) => e.pointerType === "mouse" && (swipeFrom.current = e.clientY)}
+          onPointerUp={(e) => e.pointerType === "mouse" && swiped(e.clientY)}
+        >
           {file && (
             // eslint-disable-next-line @next/next/no-img-element -- made in this browser, so there is nothing to optimise
             <img src={file.url} alt={`The picture for ${post.name}`} className="h-full w-full object-contain" />
           )}
         </div>
+        {(next || previous) && (
+          <div className="mt-3 flex items-center justify-between gap-2">
+            <button type="button" className="chip" onClick={() => go(previous)} disabled={!previous}>
+              <ArrowDown size={16} aria-hidden="true" />
+              Flyer before
+            </button>
+            <span className="text-sm text-muted">Swipe up for the next</span>
+            <button type="button" className="chip" onClick={() => go(next)} disabled={!next}>
+              <ArrowUp size={16} aria-hidden="true" />
+              Next flyer
+            </button>
+          </div>
+        )}
         {post.wide && (
           <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Shape of the picture">
             <button type="button" className="chip" aria-pressed={tall} onClick={() => setTall(true)}>

@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { FlyerForm } from "@/components/admin/flyer-form";
 import { PostMaker } from "@/components/admin/post-maker";
-import { getOwnPosts, getPostChanges, getPosts } from "@/lib/all-posts";
+import { getOwnPosts, getPostChanges, getPosts, inShareOrder } from "@/lib/all-posts";
 import { contactDetails } from "@/lib/contact-details";
 import { getSiteUrl } from "@/lib/env";
 
@@ -17,8 +17,13 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
   const ours = own.find((p) => p.id === id);
   if (!post || !ours) notFound();
   const changed = changes.get(id);
+  // The flyers before and after this one, for a swipe.
+  const order = inShareOrder(posts);
+  const at = order.findIndex((p) => p.id === id);
+  const next = order[(at + 1) % order.length]?.id;
+  const previous = order[(at - 1 + order.length) % order.length]?.id;
   // A new key after each save, so the boxes and the picture start from what was saved.
-  const saved = changed?.updatedAt.toISOString() ?? "own";
+  const saved = `${id}-${changed?.updatedAt.toISOString() ?? "own"}`;
 
   return (
     <div className="grid gap-10">
@@ -28,7 +33,14 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
           All posts
         </Link>
         <h1 className="display-md mt-2 mb-7">{post.name}</h1>
-        <PostMaker key={saved} post={post} siteUrl={getSiteUrl()} phone={contactDetails().phone} />
+        <PostMaker
+          key={saved}
+          post={post}
+          siteUrl={getSiteUrl()}
+          phone={contactDetails().phone}
+          next={next}
+          previous={previous}
+        />
       </div>
       <FlyerForm key={saved} post={post} changed={changed} own={ours} />
     </div>

@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
+import { FlyerForm } from "@/components/admin/flyer-form";
 import { PostMaker } from "@/components/admin/post-maker";
-import { getPosts } from "@/lib/all-posts";
+import { getOwnPosts, getPostChanges, getPosts } from "@/lib/all-posts";
 import { contactDetails } from "@/lib/contact-details";
 import { getSiteUrl } from "@/lib/env";
 
@@ -11,17 +12,25 @@ export const metadata: Metadata = { title: "Posts to share" };
 
 export default async function PostPage({ params }: { params: Promise<{ id: string }> }) {
   const id = decodeURIComponent((await params).id);
-  const post = (await getPosts()).find((p) => p.id === id);
-  if (!post) notFound();
+  const [posts, own, changes] = await Promise.all([getPosts(), getOwnPosts(), getPostChanges()]);
+  const post = posts.find((p) => p.id === id);
+  const ours = own.find((p) => p.id === id);
+  if (!post || !ours) notFound();
+  const changed = changes.get(id);
+  // A new key after each save, so the boxes and the picture start from what was saved.
+  const saved = changed?.updatedAt.toISOString() ?? "own";
 
   return (
-    <div>
-      <Link href="/admin/share" className="link inline-flex min-h-11 items-center gap-1.5">
-        <ArrowLeft size={18} aria-hidden="true" />
-        All posts
-      </Link>
-      <h1 className="display-md mt-2 mb-7">{post.name}</h1>
-      <PostMaker post={post} siteUrl={getSiteUrl()} phone={contactDetails().phone} />
+    <div className="grid gap-10">
+      <div>
+        <Link href="/admin/share" className="link inline-flex min-h-11 items-center gap-1.5">
+          <ArrowLeft size={18} aria-hidden="true" />
+          All posts
+        </Link>
+        <h1 className="display-md mt-2 mb-7">{post.name}</h1>
+        <PostMaker key={saved} post={post} siteUrl={getSiteUrl()} phone={contactDetails().phone} />
+      </div>
+      <FlyerForm key={saved} post={post} changed={changed} own={ours} />
     </div>
   );
 }

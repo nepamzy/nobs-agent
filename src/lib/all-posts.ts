@@ -1,21 +1,53 @@
 import { getTestimonials } from "@/lib/data/clients";
-import { packagePosts, quotePosts, workPosts, type Post } from "@/lib/data/posts";
+import { companyPost, packagePosts, quotePosts, workPosts, type Post } from "@/lib/data/posts";
 import { projectScreen } from "@/lib/data/project-screens";
 import { getProjects } from "@/lib/data/projects";
+import { readOr } from "@/lib/data/read";
 import { todayInNigeria } from "@/lib/nigeria-time";
+import { prisma } from "@/lib/prisma";
 
-/** Every post /admin/share offers. Projects under NDA are left out by getProjects. */
-export async function getPosts(): Promise<Post[]> {
+/**
+ * A picture from our own address, because a browser can't turn a picture of
+ * another site into a file. Pictures kept on this site are used as they are.
+ */
+export function ourAddress(picture: string, width = 1080) {
+  return picture.startsWith("/") ? picture : `/_next/image?url=${encodeURIComponent(picture)}&w=${width}&q=80`;
+}
+
+/** What the admin changed on each post, by the post's id. */
+export async function getPostChanges() {
+  const rows = await readOr([], () => prisma.sharePost.findMany());
+  return new Map(rows.map((row) => [row.id, row]));
+}
+
+/** Every post /admin/share offers, as we wrote it. */
+export async function getOwnPosts(): Promise<Post[]> {
   const [projects, testimonials] = await Promise.all([getProjects(), getTestimonials()]);
+  // A project under NDA is shown without its address or client: a post never has either.
   const shown = projects.flatMap((project) => {
-    // From our own address, because a browser can't turn a picture of another
-    // site into a file.
-    const picture =
-      projectScreen(project)?.src ??
-      (project.coverImage && `/_next/image?url=${encodeURIComponent(project.coverImage)}&w=1080&q=75`);
+    const picture = projectScreen(project)?.src ?? (project.coverImage && ourAddress(project.coverImage));
     return picture ? [{ ...project, picture }] : [];
   });
-  return [...packagePosts, ...workPosts(shown), ...quotePosts(testimonials)];
+  return [companyPost, ...packagePosts, ...workPosts(shown), ...quotePosts(testimonials)];
+}
+
+/** Every post /admin/share offers, with what the admin changed. */
+export async function getPosts(): Promise<Post[]> {
+  const [posts, changes] = await Promise.all([getOwnPosts(), getPostChanges()]);
+  return posts.map((post) => {
+    const changed = changes.get(post.id);
+    if (!changed) return post;
+    return {
+      ...post,
+      hook: changed.headline || post.hook,
+      text: changed.text || post.text,
+      ...(changed.picture && {
+        picture: ourAddress(changed.picture),
+        wide: ourAddress(changed.picture, 1920),
+        ownPicture: true,
+      }),
+    };
+  });
 }
 
 /** A different post every day, in the same order, so all of them get their turn. */

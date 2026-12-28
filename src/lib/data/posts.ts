@@ -5,14 +5,15 @@ import { projectName } from "@/lib/project-name";
 import { cleanQuote, personName, shortQuote } from "@/lib/quotes";
 
 // What /admin/share offers to post on WhatsApp, Instagram and so on: one post
-// per package, one per project and one per testimonial. The words follow the
+// for the company itself, one per package, one per project and one per
+// testimonial. The words follow the
 // rules of the site: nothing we can't show, no prices and no numbers we made up.
 
 export type PostTone = "blaze" | "lilac" | "brand";
 
 export type Post = {
   id: string;
-  kind: "package" | "work" | "quote";
+  kind: "company" | "package" | "work" | "quote";
   name: string;
   /** The words people stop for. Also the headline of the tall picture. */
   hook: string;
@@ -25,6 +26,8 @@ export type Post = {
   picture?: string;
   /** The ready poster, for places that show wide pictures best. */
   wide?: string;
+  /** The picture is a flyer the admin uploaded, so it is shown whole. */
+  ownPicture?: boolean;
   tags: string[];
 };
 
@@ -148,6 +151,21 @@ const words: Record<string, Words> = {
 };
 
 const always = ["Kaduna", "NigerianBusiness", "WebsiteDesign"];
+
+/** NOBS AGENT itself, sending people to the main website. */
+export const companyPost: Post = {
+  id: "nobs-agent",
+  kind: "company",
+  name: "NOBS AGENT",
+  hook: "A website that takes the order, the payment and the stress.",
+  text: "NOBS AGENT builds websites, portals and business systems for schools, shops, hospitals, churches and companies. Real systems, not templates.",
+  call: "See what we do",
+  path: "/",
+  tone: "brand",
+  picture: "/share/nobs-agent.jpg",
+  wide: "/share/nobs-agent.jpg",
+  tags: ["NobsAgent", ...always],
+};
 
 function packagePost(slug: string, name: string, path: string): Post[] {
   const own = words[slug];

@@ -6,8 +6,9 @@ import type { Post } from "@/lib/data/posts";
 export const metadata: Metadata = { title: "Posts to share" };
 
 const groups: { kind: Post["kind"]; title: string }[] = [
-  { kind: "package", title: "Packages" },
+  { kind: "company", title: "NOBS AGENT" },
   { kind: "work", title: "Our work" },
+  { kind: "package", title: "Packages" },
   { kind: "quote", title: "What clients say" },
 ];
 
@@ -21,7 +22,7 @@ export default async function SharePage() {
         <h1 className="display-md">Posts to share</h1>
         <p className="mt-2 max-w-[65ch] text-muted">
           Pick one, check the text, and send it to WhatsApp Status, Instagram or Facebook. The link in it counts who came
-          from where.
+          from where. Every project has its own flyer. Open one to change its words, or to put in a flyer of your own.
         </p>
       </header>
 

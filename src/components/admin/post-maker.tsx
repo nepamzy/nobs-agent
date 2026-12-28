@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check, Copy, Download, Share2 } from "lucide-react";
+import { Check, Copy, Download, ExternalLink, Share2 } from "lucide-react";
 import type { Post } from "@/lib/data/posts";
 import { drawPost } from "./draw-post";
 
@@ -10,6 +10,7 @@ const places = [
   { id: "instagram", name: "Instagram" },
   { id: "facebook", name: "Facebook" },
   { id: "linkedin", name: "LinkedIn" },
+  { id: "x", name: "X" },
 ] as const;
 
 type Place = (typeof places)[number]["id"];
@@ -21,6 +22,26 @@ function countedLink(siteUrl: string, path: string, place: Place) {
   const url = new URL(path, siteUrl);
   url.searchParams.set("via", place);
   return url.toString();
+}
+
+/**
+ * Opens the app itself, in a new tab or the app on a phone, with the text or
+ * the link already in. A picture can't be passed this way, so it is added there.
+ * Instagram has no such link, so its own page opens.
+ */
+function appLink(place: Place, text: string, link: string) {
+  switch (place) {
+    case "whatsapp":
+      return `https://wa.me/?text=${encodeURIComponent(text)}`;
+    case "facebook":
+      return `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(link)}`;
+    case "linkedin":
+      return `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(link)}`;
+    case "x":
+      return `https://x.com/intent/post?text=${encodeURIComponent(text)}`;
+    case "instagram":
+      return "https://www.instagram.com/";
+  }
 }
 
 function textFor({ post, siteUrl, phone }: Props, place: Place) {
@@ -38,7 +59,8 @@ function textFor({ post, siteUrl, phone }: Props, place: Place) {
 export function PostMaker(props: Props) {
   const { post, siteUrl, phone } = props;
   const [place, setPlace] = useState<Place>("whatsapp");
-  const [tall, setTall] = useState(true);
+  // A flyer the admin uploaded is what they want people to see, so it comes first.
+  const [tall, setTall] = useState(!post.ownPicture);
   const [headline, setHeadline] = useState(post.hook);
   const [text, setText] = useState(() => textFor(props, "whatsapp"));
   const [file, setFile] = useState<{ made: File; url: string } | null>(null);
@@ -89,12 +111,24 @@ export function PostMaker(props: Props) {
     }
   }
 
+  const placeName = places.find((p) => p.id === place)?.name ?? "";
+  const openLink = appLink(place, text, countedLink(siteUrl, post.path, place));
+
   async function share() {
     if (!file) return;
     setNote(null);
     const pack = { files: [file.made], text };
     if (!navigator.canShare?.(pack)) {
-      setNote({ text: "This browser can’t open the share menu. Download the picture and copy the text instead." });
+      // On a computer: the picture is saved, the text copied, and the app opened.
+      await navigator.clipboard?.writeText(text).catch(() => {});
+      const save = document.createElement("a");
+      save.href = file.url;
+      save.download = file.made.name;
+      save.click();
+      window.open(openLink, "_blank", "noopener,noreferrer");
+      setNote({
+        text: `The picture is downloaded and the text copied. Add the picture in ${placeName}, and paste the text if it is missing.`,
+      });
       return;
     }
     // Some apps take the picture and drop the text, so it is copied as well.
@@ -112,7 +146,7 @@ export function PostMaker(props: Props) {
   return (
     <div className="grid gap-x-12 gap-y-8 lg:grid-cols-[22rem_1fr]">
       <div>
-        <div className={`overflow-hidden rounded-2xl border border-line bg-tint ${tall || !post.wide ? "aspect-[4/5]" : "aspect-[1200/670]"}`}>
+        <div className={`overflow-hidden rounded-2xl border border-line bg-tint ${tall || !post.wide ? "aspect-[4/5]" : post.ownPicture ? "aspect-[4/5]" : "aspect-[1200/670]"}`}>
           {file && (
             // eslint-disable-next-line @next/next/no-img-element -- made in this browser, so there is nothing to optimise
             <img src={file.url} alt={`The picture for ${post.name}`} className="h-full w-full object-contain" />
@@ -124,7 +158,7 @@ export function PostMaker(props: Props) {
               Tall, for Status and feeds
             </button>
             <button type="button" className="chip" aria-pressed={!tall} onClick={() => setTall(false)}>
-              Wide, only the poster
+              {post.ownPicture ? "Your flyer as it is" : "Wide, only the poster"}
             </button>
           </div>
         )}
@@ -170,7 +204,7 @@ export function PostMaker(props: Props) {
         <p className="mt-2 text-muted">
           {place === "instagram"
             ? "Links can’t be tapped in an Instagram caption, so this one has your number instead."
-            : `People who tap this link are counted under ${places.find((p) => p.id === place)?.name} on the Visitors page and on their lead.`}
+            : `People who tap this link are counted under ${placeName} on the Visitors page and on their lead.`}
         </p>
 
         <div className="mt-6 flex flex-wrap gap-3">
@@ -187,11 +221,20 @@ export function PostMaker(props: Props) {
             <Download size={20} aria-hidden="true" />
             Download the picture
           </a>
+          <a href={openLink} target="_blank" rel="noopener noreferrer" className="btn btn-line">
+            <ExternalLink size={20} aria-hidden="true" />
+            Open {placeName}
+          </a>
           <button type="button" onClick={copy} className="btn btn-line">
             {copied ? <Check size={20} aria-hidden="true" /> : <Copy size={20} aria-hidden="true" />}
             {copied ? "Copied" : "Copy the text"}
           </button>
         </div>
+        <p className="mt-3 text-muted">
+          On a phone, Share it opens the list of your apps with the picture and the text, so pick {placeName} there.
+          Open {placeName} goes straight to it with the text{place === "instagram" ? "" : " or the link"}, and you add the
+          picture there.
+        </p>
         {note && (
           <p role="status" className={`mt-4 font-semibold ${note.bad ? "text-bad" : "text-good"}`}>
             {note.text}

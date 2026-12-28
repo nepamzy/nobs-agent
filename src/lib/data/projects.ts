@@ -31,6 +31,8 @@ export type Project = {
   clientName: string;
   liveUrl?: string;
   featured: boolean;
+  /** NOBS AGENT's own product, shown with the "Owned by NOBS AGENT" tag. */
+  ownedByNobs: boolean;
 };
 
 async function readProjects(): Promise<Project[]> {
@@ -61,6 +63,7 @@ async function readProjects(): Promise<Project[]> {
     clientName: (!r.nda && r.client?.name) || "Confidential",
     liveUrl: r.nda ? undefined : (r.liveUrl ?? undefined),
     featured: r.featured,
+    ownedByNobs: r.ownedByNobs,
   }));
 }
 

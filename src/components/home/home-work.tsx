@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import { OwnedTag } from "@/components/owned-tag";
 import { ProjectCover } from "@/components/project-cover";
 import { ProjectLinks } from "@/components/project-links";
 import { ProjectPicture } from "@/components/project-picture";
@@ -49,9 +50,12 @@ export function HomeWork({ projects, testimonials }: { projects: Project[]; test
             const { name } = projectName(project.title);
             return (
               <article key={project.slug}>
-                <Link href={`/portfolio/${project.slug}`} tabIndex={-1} aria-hidden="true">
-                  <ProjectPicture project={project} sizes="(max-width: 768px) 100vw, 36rem" />
-                </Link>
+                <div className="relative">
+                  <Link href={`/portfolio/${project.slug}`} tabIndex={-1} aria-hidden="true">
+                    <ProjectPicture project={project} sizes="(max-width: 768px) 100vw, 36rem" />
+                  </Link>
+                  {project.ownedByNobs && <OwnedTag />}
+                </div>
                 <h3 dir="auto" className="mt-5 text-xl font-bold">
                   {name}
                 </h3>
@@ -82,6 +86,11 @@ export function HomeWork({ projects, testimonials }: { projects: Project[]; test
                   sizes="8rem"
                 />
                 <div className="min-w-0">
+                  {project.ownedByNobs && (
+                    <p className="mb-1.5">
+                      <OwnedTag inline />
+                    </p>
+                  )}
                   <h3 dir="auto" className="text-lg leading-snug font-bold">
                     {name}
                   </h3>
@@ -135,6 +144,7 @@ function LeadProject({ project, said }: { project: Project; said?: TestimonialRe
         ) : (
           <ProjectPicture project={project} sizes="(max-width: 1024px) 100vw, 46rem" />
         )}
+        {project.ownedByNobs && <OwnedTag className={screen?.phone ? "end-[calc(8%+0.75rem)] sm:end-[calc(8%+1rem)]" : ""} />}
         {screen?.phone && (
           <Image
             src={screen.phone.src}

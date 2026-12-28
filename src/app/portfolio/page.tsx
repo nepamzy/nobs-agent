@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { PageHeader } from "@/components/page-header";
+import { OwnedTag } from "@/components/owned-tag";
 import { ProjectLinks } from "@/components/project-links";
 import { ProjectPicture } from "@/components/project-picture";
 import { getProjects } from "@/lib/data/projects";
@@ -41,9 +42,12 @@ export default async function PortfolioPage() {
               const { name, kind } = projectName(project.title);
               return (
                 <li key={project.slug}>
-                  <Link href={`/portfolio/${project.slug}`} tabIndex={-1} aria-hidden="true">
-                    <ProjectPicture project={project} sizes="(max-width: 768px) 100vw, 36rem" priority={i < 2} />
-                  </Link>
+                  <div className="relative">
+                    <Link href={`/portfolio/${project.slug}`} tabIndex={-1} aria-hidden="true">
+                      <ProjectPicture project={project} sizes="(max-width: 768px) 100vw, 36rem" priority={i < 2} />
+                    </Link>
+                    {project.ownedByNobs && <OwnedTag />}
+                  </div>
                   <div dir="auto" className="mt-5">
                     <h2 className="text-2xl leading-tight font-bold">{name}</h2>
                     {kind && <p className="mt-1 font-semibold">{kind}</p>}

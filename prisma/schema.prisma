@@ -143,6 +143,9 @@ model Project {
   nda         Boolean  @default(false)
   featured    Boolean  @default(false)
   hidden      Boolean  @default(false)
+  // NOBS AGENT's own product, not client work: its card shows the
+  // "Owned by NOBS AGENT" tag.
+  ownedByNobs Boolean  @default(false)
   clientId    String?
   client      Client?  @relation(fields: [clientId], references: [id])
   clientUserId String?

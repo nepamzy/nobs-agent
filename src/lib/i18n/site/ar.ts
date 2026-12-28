@@ -500,6 +500,7 @@ const site: Record<string, string> = {
   "These are projects NOBS AGENT built or worked on, including collaborations. Open them and look around. Some of our work is under NDA, so it isn’t shown.": "هذه مشاريع بنتها NOBS AGENT أو عملت عليها، ومنها أعمال مشتركة. افتحها وتجوّل فيها. بعض أعمالنا يخضع لاتفاقية سرية، لذلك لا نعرضه.",
   "See all our work": "شاهد كل أعمالنا",
   "Yours could be next.": "قد يكون مشروعك التالي.",
+  "Owned by NOBS AGENT": "مملوك لـ NOBS AGENT",
   "Total": "المجموع",
   "Paid": "مدفوع",
   "You didn’t write any of that.": "لم تكتب شيئًا من هذا.",

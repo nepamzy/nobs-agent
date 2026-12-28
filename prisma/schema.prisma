@@ -920,3 +920,17 @@ model WhatsAppMessage {
 
   @@index([contactId, createdAt])
 }
+
+// ---------- Posts to share ----------
+
+// What the admin changed on a post at /admin/share: the words on the flyer,
+// the words under it, or a flyer picture of their own. `id` is the post's id
+// (a package's slug, "work-<project slug>", "quote-<id>" or "nobs-agent").
+// Empty fields keep the post's own.
+model SharePost {
+  id        String   @id
+  headline  String?
+  text      String?  @db.Text
+  picture   String?
+  updatedAt DateTime @updatedAt
+}

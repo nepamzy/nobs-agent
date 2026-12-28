@@ -124,8 +124,10 @@ async function poster(ctx: CanvasRenderingContext2D, post: Post, headline: strin
   ctx.fillRect(0, 0, W, H);
 
   const wide = W - 2 * SIDE;
-  // Our posters fill the width. Pictures of projects are shown whole on white.
-  const tall = post.kind === "package" ? Math.round((W * 670) / 1200) : 567;
+  // Our posters fill the width. Pictures of projects, and flyers the admin
+  // uploaded, are shown whole on white.
+  const fills = (post.kind === "package" || post.kind === "company") && !post.ownPicture;
+  const tall = fills ? Math.round((W * (post.kind === "company" ? 630 : 670)) / 1200) : 567;
   const words = { size: 37, step: 50 };
   ctx.font = `500 ${words.size}px ${font("commissioner")}`;
   const lines = sentencesThatFit(ctx, post.text, wide, 4);
@@ -154,7 +156,7 @@ async function poster(ctx: CanvasRenderingContext2D, post: Post, headline: strin
   y += 48 + spare * 0.15;
 
   if (img) {
-    if (post.kind === "package") ctx.drawImage(img, 0, y, W, tall);
+    if (fills) ctx.drawImage(img, 0, y, W, tall);
     else {
       ctx.fillStyle = "#ffffff";
       ctx.fillRect(0, y, W, tall);

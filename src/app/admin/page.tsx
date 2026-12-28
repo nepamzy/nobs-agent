@@ -24,6 +24,8 @@ export default async function AdminOverviewPage() {
     getPosts(),
   ]);
   const today = postOfTheDay(toShare);
+  // Every project has a flyer, not only today's post.
+  const flyers = toShare.filter((post) => (post.kind === "company" || post.kind === "work") && post.picture);
 
   const todo = [
     { count: waiting.leads, one: "new lead", many: "new leads", do: "Message them on WhatsApp", href: "/admin/leads" },
@@ -106,6 +108,27 @@ export default async function AdminOverviewPage() {
             </span>
             <ChevronRight size={22} aria-hidden="true" className="shrink-0 text-muted" />
           </Link>
+          {flyers.length > 0 && (
+            <>
+              <h3 className="mt-6 mb-3 font-bold">Or a flyer for the company or one of our projects</h3>
+              <ul className="-mx-1 flex snap-x gap-4 overflow-x-auto px-1 pb-2">
+                {flyers.map((flyer) => (
+                  <li key={flyer.id} className="w-40 shrink-0 snap-start sm:w-48">
+                    <Link href={`/admin/share/${flyer.id}`} className="block hover:underline">
+                      <span className="mb-2 block overflow-hidden rounded-xl border border-line bg-white">
+                        {/* eslint-disable-next-line @next/next/no-img-element -- small files of our own */}
+                        <img src={flyer.picture} alt="" loading="lazy" className="aspect-[1200/670] w-full object-contain" />
+                      </span>
+                      <span className="line-clamp-2 block font-bold">{flyer.name}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+              <Link href="/admin/share" className="link inline-flex min-h-11 items-center">
+                See every post to share
+              </Link>
+            </>
+          )}
         </section>
       )}
 

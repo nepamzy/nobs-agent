@@ -38,7 +38,8 @@ function textFor({ post, siteUrl, phone }: Props, place: Place) {
 export function PostMaker(props: Props) {
   const { post, siteUrl, phone } = props;
   const [place, setPlace] = useState<Place>("whatsapp");
-  const [tall, setTall] = useState(true);
+  // A flyer the admin uploaded is what they want people to see, so it comes first.
+  const [tall, setTall] = useState(!post.ownPicture);
   const [headline, setHeadline] = useState(post.hook);
   const [text, setText] = useState(() => textFor(props, "whatsapp"));
   const [file, setFile] = useState<{ made: File; url: string } | null>(null);
@@ -112,7 +113,7 @@ export function PostMaker(props: Props) {
   return (
     <div className="grid gap-x-12 gap-y-8 lg:grid-cols-[22rem_1fr]">
       <div>
-        <div className={`overflow-hidden rounded-2xl border border-line bg-tint ${tall || !post.wide ? "aspect-[4/5]" : "aspect-[1200/670]"}`}>
+        <div className={`overflow-hidden rounded-2xl border border-line bg-tint ${tall || !post.wide ? "aspect-[4/5]" : post.ownPicture ? "aspect-[4/5]" : "aspect-[1200/670]"}`}>
           {file && (
             // eslint-disable-next-line @next/next/no-img-element -- made in this browser, so there is nothing to optimise
             <img src={file.url} alt={`The picture for ${post.name}`} className="h-full w-full object-contain" />
@@ -124,7 +125,7 @@ export function PostMaker(props: Props) {
               Tall, for Status and feeds
             </button>
             <button type="button" className="chip" aria-pressed={!tall} onClick={() => setTall(false)}>
-              Wide, only the poster
+              {post.ownPicture ? "Your flyer as it is" : "Wide, only the poster"}
             </button>
           </div>
         )}

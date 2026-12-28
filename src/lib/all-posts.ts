@@ -50,6 +50,13 @@ export async function getPosts(): Promise<Post[]> {
   });
 }
 
+/** The order /admin/share shows the posts in, and the order a swipe goes through them. */
+export const SHARE_ORDER: Post["kind"][] = ["company", "work", "package", "quote"];
+
+export function inShareOrder(posts: Post[]): Post[] {
+  return SHARE_ORDER.flatMap((kind) => posts.filter((post) => post.kind === kind));
+}
+
 /** A different post every day, in the same order, so all of them get their turn. */
 export function postOfTheDay(posts: Post[]): Post | undefined {
   const day = Math.floor(Date.parse(todayInNigeria()) / 86_400_000);

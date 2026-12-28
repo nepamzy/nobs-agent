@@ -106,6 +106,13 @@ export async function ProjectForm({ project }: { project?: Values }) {
             For work under an NDA. You still see both here, visitors never do. The rest of the project shows as usual.
           </span>
         </Tick>
+        <Tick name="ownedByNobs" on={project?.ownedByNobs}>
+          <span className="font-semibold">Owned by NOBS AGENT</span>
+          <span className="block text-muted">
+            For our own products, not work done for a client. The card shows an “Owned by NOBS AGENT” tag in its top
+            right corner.
+          </span>
+        </Tick>
       </section>
 
       <section className={card}>

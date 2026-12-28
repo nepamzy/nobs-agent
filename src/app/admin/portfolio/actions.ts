@@ -84,6 +84,7 @@ async function readForm(data: FormData) {
       ...fields,
       gallery: data.getAll("gallery").map(String).filter(Boolean),
       nda: data.get("nda") === "on",
+      ownedByNobs: data.get("ownedByNobs") === "on",
       clientId: clientName ? await clientCalled(clientName) : null,
     },
   };

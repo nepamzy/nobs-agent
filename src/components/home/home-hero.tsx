@@ -15,11 +15,14 @@ export function HomeHero() {
     <section className="on-blaze overflow-hidden">
       <div className="wrap grid gap-9 pt-9 pb-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.06fr)] lg:items-center lg:gap-12 lg:pt-14 lg:pb-16">
         <div>
-          <h1 className="display-xl min-h-[4lh] [&:lang(ar)]:min-h-[3lh] [&:lang(zh)]:min-h-[3lh]">{tx(day.headline)}</h1>
-          <p className="lead mt-5 max-w-[46ch] lg:mt-6">
+          {/* Who we are comes first. The line under it changes with the business picked beside it. */}
+          <h1 className="display-md max-w-[24ch]">
             {tx(
               "NOBS AGENT is a software and AI engineering company in Kaduna. We design, build and look after the systems that businesses, schools and institutions run on.",
             )}
+          </h1>
+          <p className="mt-5 min-h-[2lh] max-w-[38ch] text-xl leading-snug font-semibold sm:text-2xl lg:mt-6">
+            {tx(day.headline)}
           </p>
           <div className="mt-7 flex flex-wrap gap-3 lg:mt-8">
             <Link href="/start" className="btn btn-brand flex-1 px-4 whitespace-nowrap sm:flex-none sm:px-6">

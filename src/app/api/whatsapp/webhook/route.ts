@@ -152,9 +152,10 @@ export async function POST(req: NextRequest) {
 async function getAiReply(
   history: { direction: string; body: string }[]
 ): Promise<string> {
-  const apiKey = process.env.ANTHROPIC_API_KEY;
+  // Same key as the website assistant: ANTHROPIC_KEY first, then the older one.
+  const apiKey = process.env.ANTHROPIC_KEY || process.env.ANTHROPIC_API_KEY;
   if (!apiKey) {
-    console.error("[whatsapp webhook] Missing ANTHROPIC_API_KEY");
+    console.error("[whatsapp webhook] Missing ANTHROPIC_KEY");
     return "Thanks for your message — I'm having a technical issue right now, Nobert will follow up with you directly shortly. [[HANDOFF: AI reply failed - missing API key]]";
   }
 

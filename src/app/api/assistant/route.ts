@@ -70,13 +70,16 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "The assistant could not read that. Start a new chat." }, { status: 400 });
   }
 
-  if (!process.env.ANTHROPIC_API_KEY) {
-    console.error("[assistant] Missing ANTHROPIC_API_KEY");
+  // ANTHROPIC_KEY holds the workspace-scoped key added on Dec 30; the older
+  // ANTHROPIC_API_KEY (not tied to a workspace) is only a fallback.
+  const apiKey = process.env.ANTHROPIC_KEY || process.env.ANTHROPIC_API_KEY;
+  if (!apiKey) {
+    console.error("[assistant] Missing ANTHROPIC_KEY");
     return new Response(FALLBACK_REPLY, { headers: { "Content-Type": "text/plain; charset=utf-8" } });
   }
 
   systemPrompt ??= buildSiteAssistantPrompt();
-  client ??= new Anthropic();
+  client ??= new Anthropic({ apiKey });
   const anthropic = client;
   const system = systemPrompt;
   const messages = parsed.data.messages;
